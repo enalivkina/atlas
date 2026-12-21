@@ -8,14 +8,14 @@ use Atlas\Common\Contract\ErrorHandlerInterface;
 use Atlas\Container\ContainerInterface;
 use Atlas\Http\Enum\ContentType;
 use Atlas\Logger\Contract\DebugTagStorageInterface;
-use Atlas\View\ViewInterface;
+use Atlas\View\ViewRendererInterface;
 use Atlas\View\ViewNotFoundException;
 use Throwable;
 
 final class ConsoleErrorHandler implements ErrorHandlerInterface
 {
     public function __construct(
-        private readonly ViewInterface $view,
+        private readonly ViewRendererInterface $view,
         private readonly DebugTagStorageInterface $debugTagStorage,
         private readonly ContainerInterface $container,
         private string $mode = ContentType::HTML->value,
@@ -36,6 +36,6 @@ final class ConsoleErrorHandler implements ErrorHandlerInterface
 
     public function setMode(string $mode): void
     {
-        throw new \BadMethodCallException("Метод setMode() ещё не реализован.");
+        $this->mode = $mode;
     }
 }

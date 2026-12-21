@@ -4,11 +4,66 @@ declare(strict_types=1);
 
 namespace Atlas\Logger\Contract;
 
+/**
+ * Интерфейс логера (Logger).
+ *
+ * Определяет контракт для компонентов, отвечающих за запись системных сообщений,
+ * ошибок и отладочной информации. Уровни логирования соответствуют спецификации RFC 5424.
+ */
 interface LoggerInterface
 {
-    public function critical(string $message): void;
-    public function error(string $message): void;
-    public function warning(string $message): void;
-    public function info(string $message): void;
-    public function debug(string $message): void;
+    /**
+     * Записывает сообщение критического уровня (Critical).
+     *
+     * Используется для критических состояний и сбоев компонентов, когда работа
+     * приложения нарушена (например, падение базы данных или недоступность важного API).
+     *
+     * @param mixed $message Текст лог-сообщения или объект исключения.
+     * @return void
+     */
+    public function critical(mixed $message): void;
+
+    /**
+     * Записывает сообщение об ошибке (Error).
+     *
+     * Используется для ошибок времени выполнения, которые не требуют немедленных действий,
+     * но должны быть зафиксированы и исправлены (например, ошибки валидации данных).
+     *
+     * @param mixed $message Текст лог-сообщения или объект исключения.
+     * @return void
+     */
+    public function error(mixed $message): void;
+
+    /**
+     * Записывает предупреждение (Warning).
+     *
+     * Используется для исключительных ситуаций, которые не являются ошибками,
+     * но могут привести к ним в будущем (например, использование устаревшего API).
+     *
+     * @param mixed $message Текст лог-сообщения или объект исключения.
+     * @return void
+     */
+    public function warning(mixed $message): void;
+
+    /**
+     * Записывает информационное сообщение (Info).
+     *
+     * Используется для логирования штатных и интересных событий в жизни приложения
+     * (например, успешная авторизация пользователя или запуск фоновой задачи).
+     *
+     * @param mixed $message Текст лог-сообщения или объект исключения.
+     * @return void
+     */
+    public function info(mixed $message): void;
+
+    /**
+     * Записывает отладочное сообщение (Debug).
+     *
+     * Используется для подробной информации, необходимой разработчикам при трассировке
+     * и поиске багов в процессе разработки или тестирования.
+     *
+     * @param mixed $message Текст лог-сообщения или объект исключения.
+     * @return void
+     */
+    public function debug(mixed $message): void;
 }

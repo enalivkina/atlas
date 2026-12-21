@@ -7,8 +7,15 @@ namespace Atlas\Http\Router\Contract;
 use Atlas\Http\Exceptions\HttpNotFoundException;
 use Atlas\Http\Router\Route;
 use Atlas\Http\Router\RouteGroup;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
+/**
+ * Интерфейс HTTP-роутера (Маршрутизатора).
+ *
+ * Отвечает за регистрацию маршрутов приложения и сопоставление (матчинг)
+ * входящих HTTP-запросов с соответствующими обработчиками (контроллерами, callable).
+ */
 interface HttpRouterInterface
 {
     /**
@@ -97,10 +104,11 @@ interface HttpRouterInterface
      * Диспетчеризация входящего запроса
      *
      * @param ServerRequestInterface $request объект запроса
+     * @param ResponseInterface $response объект ответа для цепочки middleware
      * @return mixed
      * @throws HttpNotFoundException если маршрут не зарегистрирован в конфигурации машрутов
      */
-    public function dispatch(ServerRequestInterface $request): mixed;
+    public function dispatch(ServerRequestInterface $request, ResponseInterface $response): mixed;
 
     /**
      * @param string $name

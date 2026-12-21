@@ -28,7 +28,7 @@ final class CommandSaveFilePlugin implements ObserverInterface, ConsoleInputPlug
     {
         $this->input->addDefaultOption($this->option['name'], $this->option['description']);
 
-        $this->dispatcher->attach(ConsoleEvent::INPUT_AFTER_VALIDATE->value, $this);
+        $this->dispatcher->attach(ConsoleEvent::INPUT_AFTER_VALIDATE->value, self::class);
     }
 
     public function observe(Message $event): void

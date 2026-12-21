@@ -8,6 +8,10 @@ use Psr\Http\Message\UriInterface;
 
 final class Uri implements UriInterface
 {
+    private const USER_INFO_CHARS = "A-Za-z0-9\\-._~!$&'()*+,;=:";
+    private const PATH_CHARS = "A-Za-z0-9\\-._~!$&'()*+,;=:@/";
+    private const QUERY_OR_FRAGMENT_CHARS = "A-Za-z0-9\\-._~!$&'()*+,;=:@/?";
+
     private string $scheme = '';
     private string $userInfo = '';
     private string $host = '';
@@ -18,21 +22,29 @@ final class Uri implements UriInterface
 
     public function __construct(string $uri = '')
     {
-        if ($uri !== '') {
-            $parts = parse_url($uri);
-            if ($parts === false) {
-                throw new \InvalidArgumentException('Invalid URI');
-            }
-            $this->scheme = $parts['scheme'] ?? '';
-            $this->userInfo = isset($parts['user']) === true ? $parts['user'] : '';
+        if ($uri === '') {
+            return;
+        }
+
+        $parts = parse_url($uri);
+
+        if ($parts === false) {
+            throw new \InvalidArgumentException('Invalid URI');
+        }
+
+        $this->scheme = strtolower($parts['scheme'] ?? '');
+        $this->host = strtolower($parts['host'] ?? '');
+        $this->port = isset($parts['port']) === true ? (int) $parts['port'] : null;
+        $this->path = self::encode($parts['path'] ?? '', self::PATH_CHARS);
+        $this->query = self::encode($parts['query'] ?? '', self::QUERY_OR_FRAGMENT_CHARS);
+        $this->fragment = self::encode($parts['fragment'] ?? '', self::QUERY_OR_FRAGMENT_CHARS);
+
+        if (isset($parts['user']) === true) {
+            $this->userInfo = self::encode($parts['user'], self::USER_INFO_CHARS);
+
             if (isset($parts['pass']) === true) {
-                $this->userInfo .= ':' . $parts['pass'];
+                $this->userInfo .= ':' . self::encode($parts['pass'], self::USER_INFO_CHARS);
             }
-            $this->host = $parts['host'] ?? '';
-            $this->port = $parts['port'] ?? null;
-            $this->path = $parts['path'] ?? '';
-            $this->query = $parts['query'] ?? '';
-            $this->fragment = $parts['fragment'] ?? '';
         }
     }
 
@@ -44,18 +56,14 @@ final class Uri implements UriInterface
             $uri .= $this->scheme . ':';
         }
 
-        if ($this->host !== '') {
-            $uri .= '//';
+        $authority = $this->getAuthority();
 
-            if ($this->userInfo !== '') {
-                $uri .= $this->userInfo . '@';
-            }
+        if ($authority !== '') {
+            $uri .= '//' . $authority;
+        }
 
-            $uri .= $this->host;
-
-            if ($this->port !== null) {
-                $uri .= ':' . $this->port;
-            }
+        if ($authority !== '' && $this->path !== '' && str_starts_with($this->path, '/') === false) {
+            $uri .= '/';
         }
 
         $uri .= $this->path;
@@ -91,6 +99,10 @@ final class Uri implements UriInterface
         $authority .= $this->host;
 
         if ($this->port !== null) {
+            if ($this->isDefaultPort() === true) {
+                return $authority;
+            }
+
             $authority .= ':' . $this->port;
         }
 
@@ -109,6 +121,10 @@ final class Uri implements UriInterface
 
     public function getPort(): ?int
     {
+        if ($this->isDefaultPort() === true) {
+            return null;
+        }
+
         return $this->port;
     }
 
@@ -129,8 +145,14 @@ final class Uri implements UriInterface
 
     public function withScheme(string $scheme): UriInterface
     {
+        $scheme = strtolower($scheme);
+
+        if ($scheme !== '' && preg_match('/^[a-z][a-z0-9+.-]*$/', $scheme) !== 1) {
+            throw new \InvalidArgumentException('Invalid URI scheme');
+        }
+
         $clone = clone $this;
-        $clone->scheme = strtolower($scheme);
+        $clone->scheme = $scheme;
 
         return $clone;
     }
@@ -138,10 +160,10 @@ final class Uri implements UriInterface
     public function withUserInfo(string $user, ?string $password = null): UriInterface
     {
         $instance = clone $this;
-        $instance->userInfo = $user;
+        $instance->userInfo = self::encode($user, self::USER_INFO_CHARS);
 
         if ($password !== null) {
-            $instance->userInfo .= ':' . $password;
+            $instance->userInfo .= ':' . self::encode($password, self::USER_INFO_CHARS);
         }
 
         return $instance;
@@ -157,6 +179,10 @@ final class Uri implements UriInterface
 
     public function withPort(?int $port): UriInterface
     {
+        if ($port !== null && ($port < 1 || $port > 65535)) {
+            throw new \InvalidArgumentException('Invalid URI port');
+        }
+
         $instance = clone $this;
         $instance->port = $port;
 
@@ -166,7 +192,7 @@ final class Uri implements UriInterface
     public function withPath(string $path): UriInterface
     {
         $instance = clone $this;
-        $instance->path = $path;
+        $instance->path = self::encode($path, self::PATH_CHARS);
 
         return $instance;
     }
@@ -174,7 +200,7 @@ final class Uri implements UriInterface
     public function withQuery(string $query): UriInterface
     {
         $instance = clone $this;
-        $instance->query = $query;
+        $instance->query = self::encode(ltrim($query, '?'), self::QUERY_OR_FRAGMENT_CHARS);
 
         return $instance;
     }
@@ -182,8 +208,36 @@ final class Uri implements UriInterface
     public function withFragment(string $fragment): UriInterface
     {
         $instance = clone $this;
-        $instance->fragment = $fragment;
+        $instance->fragment = self::encode(ltrim($fragment, '#'), self::QUERY_OR_FRAGMENT_CHARS);
 
         return $instance;
+    }
+
+    private function isDefaultPort(): bool
+    {
+        if ($this->port === null) {
+            return false;
+        }
+
+        if ($this->scheme === 'http') {
+            return $this->port === 80;
+        }
+
+        if ($this->scheme === 'https') {
+            return $this->port === 443;
+        }
+
+        return false;
+    }
+
+    private static function encode(string $value, string $allowedChars): string
+    {
+        $pattern = '/(?:[^' . preg_quote($allowedChars, '/') . ']++|%(?![A-Fa-f0-9]{2}))/';
+
+        return preg_replace_callback(
+            $pattern,
+            static fn(array $matches): string => rawurlencode($matches[0]),
+            $value,
+        ) ?? $value;
     }
 }

@@ -12,6 +12,7 @@ final class LogStateProcessor
         private readonly string $actionType,
         private readonly string $index,
     ) {}
+
     public function process(mixed $message, string $level, ?string $category = null, array $context = [], mixed $extras = null): LogStateDTO
     {
         $messageLog = null;

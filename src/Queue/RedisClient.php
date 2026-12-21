@@ -38,8 +38,6 @@ final class RedisClient
         $this->redis->del($key);
     }
 
-    /* ===== MEMBERS ===== */
-
     public function addMember(string $key, string $member): void
     {
         $this->redis->sAdd($key, $member);
@@ -54,14 +52,12 @@ final class RedisClient
     {
         $members = $this->getMembers($key);
 
-        if (empty($members) === false) {
-            $this->redis->del($members);
+        if (empty($members) === true) {
+            return;
         }
 
-        $this->redis->del($key);
+        $this->redis->sRem($key, ...array_values($members));
     }
-
-    /* ===== QUEUE ===== */
 
     public function push(string $queue, string $payload): void
     {
@@ -78,8 +74,6 @@ final class RedisClient
 
         return $data[1];
     }
-
-    /* ===== PUBLISH/SUBSCRIBE ===== */
 
     public function publish(string $channel, string $data): void
     {

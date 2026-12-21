@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atlas\Resource\Connection;
 
 use Atlas\Resource\Connection\Contract\DataBaseConnectionInterface;
+use InvalidArgumentException;
 use PDO;
 use PDOStatement;
 use Atlas\Resource\Query\QueryBuilderInterface;
@@ -30,6 +31,7 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
         );
 
         $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->connection->setAttribute(PDO::MYSQL_ATTR_FOUND_ROWS, true);
     }
 
     public function select(QueryBuilderInterface $query): array
@@ -64,6 +66,14 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
 
     public function update(string $resource, array $data, array $condition): int
     {
+        if (empty($condition) === true) {
+            throw new InvalidArgumentException('Условие обновления не может быть пустым');
+        }
+
+        if (empty($data) === true) {
+            throw new InvalidArgumentException('Данные для обновления не могут быть пустыми');
+        }
+
         $setParts = [];
 
         $bindings = [];
@@ -71,7 +81,7 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
         foreach ($data as $key => $value) {
             $param = 'set_' . count($bindings);
 
-            $setParts[] = "$key = :$param";
+            $setParts[] = $this->escapeIdentifier((string) $key) . " = :$param";
 
             $bindings[$param] = $value;
         }
@@ -81,16 +91,14 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
         foreach ($condition as $key => $value) {
             $param = 'where_' . count($bindings);
 
-            $whereParts[] = "$key = :$param";
+            $whereParts[] = $this->escapeIdentifier((string) $key) . " = :$param";
 
             $bindings[$param] = $value;
         }
 
-        $sql = 'UPDATE ' . $resource . ' SET ' . implode(', ', $setParts);
-
-        if (empty($whereParts) === false) {
-            $sql .= ' WHERE ' . implode(' AND ', $whereParts);
-        }
+        $sql = 'UPDATE ' . $this->escapeIdentifier($resource)
+            . ' SET ' . implode(', ', $setParts)
+            . ' WHERE ' . implode(' AND ', $whereParts);
 
         $statement = $this->connection->prepare($sql);
 
@@ -101,25 +109,44 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
 
     public function insert(string $resource, array $data): int
     {
-        $columns = array_keys($data);
+        $columns = [];
+        $params = [];
+        $bindings = [];
 
-        $params = array_map(fn($col) => ':' . $col, $columns);
+        foreach ($data as $key => $value) {
+            $parameter = 'insert_' . count($bindings);
+            $columns[] = $this->escapeIdentifier((string) $key);
+            $params[] = ':' . $parameter;
+            $bindings[$parameter] = $value;
+        }
 
-        $sql = 'INSERT INTO ' . $resource
+        $sql = 'INSERT INTO ' . $this->escapeIdentifier($resource)
             . ' (' . implode(', ', $columns) . ') VALUES ('
             . implode(', ', $params) . ')';
-
-        $bindings = array_combine($params, array_values($data));
 
         $statement = $this->connection->prepare($sql);
 
         $statement->execute($bindings);
 
-        return $this->lastInsertId = $this->connection->lastInsertId() ?? 0;
+        $lastInsertId = $this->connection->lastInsertId();
+
+        if ($lastInsertId === false) {
+            $this->lastInsertId = '';
+
+            return 0;
+        }
+
+        $this->lastInsertId = $lastInsertId;
+
+        return (int) $lastInsertId;
     }
 
     public function delete(string $resource, array $condition): int
     {
+        if (empty($condition) === true) {
+            throw new InvalidArgumentException('Условие удаления не может быть пустым');
+        }
+
         $whereParts = [];
 
         $bindings = [];
@@ -127,16 +154,13 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
         foreach ($condition as $key => $value) {
             $param = 'where_' . count($bindings);
 
-            $whereParts[] = "$key = :$param";
+            $whereParts[] = $this->escapeIdentifier((string) $key) . " = :$param";
 
             $bindings[$param] = $value;
         }
 
-        $sql = 'DELETE FROM ' . $resource;
-
-        if (empty($whereParts) === false) {
-            $sql .= ' WHERE ' . implode(' AND ', $whereParts);
-        }
+        $sql = 'DELETE FROM ' . $this->escapeIdentifier($resource)
+            . ' WHERE ' . implode(' AND ', $whereParts);
 
         $statement = $this->connection->prepare($sql);
 
@@ -159,5 +183,21 @@ final class DbDataBaseConnection implements DataBaseConnectionInterface
         $statement->execute($statementParams->bindings);
 
         return $statement;
+    }
+
+    private function escapeIdentifier(string $identifier): string
+    {
+        $parts = explode('.', $identifier);
+        $escapedParts = [];
+
+        foreach ($parts as $part) {
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $part) !== 1) {
+                throw new InvalidArgumentException("Некорректный идентификатор: {$identifier}");
+            }
+
+            $escapedParts[] = '`' . $part . '`';
+        }
+
+        return implode('.', $escapedParts);
     }
 }

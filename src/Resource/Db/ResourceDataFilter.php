@@ -111,6 +111,8 @@ final class ResourceDataFilter implements ResourceDataFilterInterface
             ->from($this->resourceName)
             ->where($filters);
 
+        $this->queryBuilder->orderBy($conditions['order'] ?? []);
+
         if ($limit !== null) {
             $this->queryBuilder->limit($limit);
         }
@@ -129,9 +131,14 @@ final class ResourceDataFilter implements ResourceDataFilterInterface
         $relationships = $condition['expand'] ?? [];
         $limit = $condition['limit'] ?? null;
         $offset = $condition['offset'] ?? null;
+        $order = $condition['order'] ?? [];
 
         if (is_array($fields) === false || is_array($filters) === false || is_array($relationships) === false) {
             throw new InvalidArgumentException('Поля, фильтры и связи должны быть массивами');
+        }
+
+        if (is_array($order) === false) {
+            throw new InvalidArgumentException('Сортировка должна быть массивом');
         }
 
         if ($limit !== null && filter_var($limit, FILTER_VALIDATE_INT) === false) {
@@ -148,6 +155,10 @@ final class ResourceDataFilter implements ResourceDataFilterInterface
 
         if (empty($fields) === true) {
             $fields = $this->accessibleFields;
+        }
+
+        if (empty($fields) === true) {
+            throw new InvalidArgumentException('Не задан список доступных полей');
         }
 
         return [$fields, $filters, $relationships, $limit, $offset];

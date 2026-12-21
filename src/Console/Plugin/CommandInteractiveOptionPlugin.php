@@ -28,7 +28,7 @@ final class CommandInteractiveOptionPlugin implements ConsoleInputPluginInterfac
     {
         $this->input->addDefaultOption($this->option['name'], $this->option['description']);
 
-        $this->dispatcher->attach(ConsoleEvent::INPUT_AFTER_PARSE->value, $this);
+        $this->dispatcher->attach(ConsoleEvent::INPUT_AFTER_PARSE->value, self::class);
     }
 
     public function observe(Message $event): void
@@ -49,7 +49,7 @@ final class CommandInteractiveOptionPlugin implements ConsoleInputPluginInterfac
 
             $this->printArgumentInfo($argument);
 
-            $value = $argument['default'];
+            $value = $argument['default'] ?? null;
             $userInput = trim(fgets(STDIN));
 
             if (strlen($userInput) !== 0) {
@@ -62,21 +62,15 @@ final class CommandInteractiveOptionPlugin implements ConsoleInputPluginInterfac
         }
     }
 
-    /**
-     * Печать строки запроса ввода агрумента
-     *
-     * @param array $argument
-     * @return void
-     */
     private function printArgumentInfo(array $argument): void
     {
         $this->output->success("Введите аргумент {$argument['name']}");
 
-        if ($argument['description'] !== '') {
+        if (($argument['description'] ?? '') !== '') {
             $this->output->success(" ({$argument['description']})");
         }
 
-        if (is_null($argument['default']) === false) {
+        if (is_null($argument['default'] ?? null) === false) {
             $this->output->success(" [{$argument['default']}]");
         }
 

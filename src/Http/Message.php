@@ -16,8 +16,10 @@ class Message implements MessageInterface
         protected array $headers = [],
         protected string $protocolVersion = '1.1',
     ) {
-        foreach ($this->headers as $name => $value) {
-            $this->headerNames[strtolower($name)] = $name;
+        $this->headers = [];
+
+        foreach ($headers as $name => $value) {
+            $this->assignHeader((string) $name, $value, true);
         }
     }
 
@@ -50,11 +52,9 @@ class Message implements MessageInterface
             return [];
         }
 
-        $headerName = $this->headerNames[strtolower($name)] ?? null;
+        $headerName = $this->headerNames[strtolower($name)];
 
-        $headerValue = $headerName !== null ? $this->headers[$headerName] : null;
-
-        return $headerValue !== null ? (is_array($headerValue) === true ? $headerValue : [$headerValue]) : [];
+        return $this->headers[$headerName] ?? [];
     }
 
     public function getHeaderLine(string $name): string
@@ -65,13 +65,7 @@ class Message implements MessageInterface
     public function withHeader(string $name, $value): MessageInterface
     {
         $instance = clone $this;
-
-        if (isset($instance->headers[$name]) === false) {
-            $instance->headers[$name] = [];
-        }
-
-        $instance->headers[$name][] = $value;
-        $instance->headerNames[strtolower($name)] = $name;
+        $instance->assignHeader($name, $value, true);
 
         return $instance;
     }
@@ -79,20 +73,7 @@ class Message implements MessageInterface
     public function withAddedHeader(string $name, $value): MessageInterface
     {
         $instance = clone $this;
-        $oldHeader = $instance->getHeader($name);
-
-        if (isset($instance->headers[$name]) === false) {
-            $instance->headers[$name] = [];
-        }
-
-        if ($oldHeader === []) {
-            $instance->headerNames[strtolower($name)] = $name;
-            $instance->headers[$name][] = $value;
-
-            return $instance;
-        }
-
-        $instance->headers[$instance->headerNames[strtolower($name)]] = array_merge($oldHeader, [$value]);
+        $instance->assignHeader($name, $value, false);
 
         return $instance;
     }
@@ -101,7 +82,7 @@ class Message implements MessageInterface
     {
         $instance = clone $this;
 
-        if ($instance->getHeader($name) === []) {
+        if ($instance->hasHeader($name) === false) {
             return $instance;
         }
 
@@ -110,6 +91,37 @@ class Message implements MessageInterface
         unset($instance->headerNames[$normalizedName]);
 
         return $instance;
+    }
+
+    private function assignHeader(string $name, string|array $value, bool $replace): void
+    {
+        $normalizedName = strtolower($name);
+        $existingName = $this->headerNames[$normalizedName] ?? null;
+        $values = $this->normalizeHeaderValues($value);
+
+        if ($existingName !== null) {
+            $existingValues = $this->headers[$existingName] ?? [];
+            unset($this->headers[$existingName]);
+
+            if ($replace === false) {
+                $values = array_merge($existingValues, $values);
+            }
+        }
+
+        $this->headers[$name] = $values;
+        $this->headerNames[$normalizedName] = $name;
+    }
+
+    private function normalizeHeaderValues(string|array $value): array
+    {
+        $values = is_array($value) === true ? $value : [$value];
+        $normalized = [];
+
+        foreach ($values as $item) {
+            $normalized[] = (string) $item;
+        }
+
+        return $normalized;
     }
 
     public function getBody(): StreamInterface

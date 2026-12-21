@@ -52,8 +52,8 @@ ini_set('xdebug.overdump', 1222222);
     <?php if ($statusCode >= 400 && $statusCode < 500): ?>
         <p>
             Запрос не может быть обработан<br>
-            Ошибка: <strong><?= htmlspecialchars($statusCode) ?></strong><br>
-            <?= htmlspecialchars($message) ?><br><br>
+            Ошибка: <strong><?= htmlspecialchars((string) $statusCode) ?></strong><br>
+            <?= htmlspecialchars((string) $message) ?><br><br>
             Идентификатор сеанса: <?= htmlspecialchars($xDebugTag) ?>
         </p>
     <?php endif; ?>
@@ -75,8 +75,8 @@ ini_set('xdebug.overdump', 1222222);
 <?php if ($showTrace === true): ?>
     <h2>Трейс вызова</h2>
     <div class="error-container">
-        <h3><?= $type . ': ' . $message ?></h3>
-        <pre><?= $trace ?></pre>
+        <h3><?= htmlspecialchars($type . ': ' . $message) ?></h3>
+        <pre><?= htmlspecialchars($trace) ?></pre>
     </div>
 <?php endif; ?>
 

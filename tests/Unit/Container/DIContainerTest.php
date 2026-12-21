@@ -12,6 +12,9 @@ use Atlas\tests\Support\Container\LoggerMock;
 use Atlas\tests\Support\Container\ServiceWithArgument;
 use Atlas\tests\Support\Container\ServiceWithDefaultValue;
 use Atlas\tests\Support\Container\ServiceWithDependency;
+use Atlas\tests\Support\Container\ServiceWithIntersectionDependency;
+use Atlas\tests\Support\Container\ServiceWithRequiredScalarAndDependency;
+use Atlas\tests\Support\Container\ServiceWithUnionDependency;
 use Atlas\tests\Support\Container\SimpleService;
 use Codeception\PHPUnit\TestCase;
 use LogicException;
@@ -247,5 +250,75 @@ final class DIContainerTest extends TestCase
             'default',
             $result,
         );
+    }
+
+    public function testRegistersSingletonWithReferenceSignatureAndArguments(): void
+    {
+        $container = DIContainer::create();
+        $container->registerSingleton(
+            id: ServiceWithArgument::class,
+            dependency: ServiceWithArgument::class,
+            args: ['name' => 'Atlas'],
+        );
+
+        $first = $container->get(ServiceWithArgument::class);
+        $second = $container->get(ServiceWithArgument::class);
+
+        self::assertSame($first, $second);
+        self::assertInstanceOf(ServiceWithArgument::class, $first);
+        self::assertSame('Atlas', $first->name);
+    }
+
+    public function testRegistersCallableSingletonWithArguments(): void
+    {
+        $container = DIContainer::create();
+        $container->registerSingleton(
+            id: 'argument.service',
+            dependency: static fn(string $name): ServiceWithArgument => new ServiceWithArgument($name),
+            args: ['name' => 'Atlas'],
+        );
+
+        $first = $container->get('argument.service');
+        $second = $container->get('argument.service');
+
+        self::assertSame($first, $second);
+        self::assertInstanceOf(ServiceWithArgument::class, $first);
+        self::assertSame('Atlas', $first->name);
+    }
+
+    public function testBuildUsesProvidedUnionTypeArgument(): void
+    {
+        $container = DIContainer::create();
+
+        $service = $container->build(
+            ServiceWithUnionDependency::class,
+            ['dependency' => new SimpleService()],
+        );
+
+        self::assertInstanceOf(SimpleService::class, $service->dependency);
+    }
+
+    public function testThrowsDependencyNotFoundExceptionForUnionDependency(): void
+    {
+        $container = DIContainer::create();
+
+        $this->expectException(DependencyNotFoundException::class);
+        $container->get(ServiceWithUnionDependency::class);
+    }
+
+    public function testThrowsDependencyNotFoundExceptionForIntersectionDependency(): void
+    {
+        $container = DIContainer::create();
+
+        $this->expectException(DependencyNotFoundException::class);
+        $container->get(ServiceWithIntersectionDependency::class);
+    }
+
+    public function testDoesNotShiftDependenciesWhenRequiredScalarArgumentIsMissing(): void
+    {
+        $container = DIContainer::create();
+
+        $this->expectException(DependencyNotFoundException::class);
+        $container->get(ServiceWithRequiredScalarAndDependency::class);
     }
 }

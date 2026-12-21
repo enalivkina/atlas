@@ -1,0 +1,10 @@
+.git/
+.idea/
+.vscode/
+.dsh/
+.agents/
+.env
+.DS_Store
+.php-cs-fixer.cache
+vendor/
+tests/_output/
