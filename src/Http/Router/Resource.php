@@ -8,21 +8,12 @@ use Atlas\Http\Router\Contract\HttpRouterInterface;
 
 final class Resource
 {
-    /**
-     * @param string $name
-     * @param string $controller
-     * @param array $config
-     */
     public function __construct(
         private readonly string $name,
         private readonly string $controller,
         private array           $config = [],
     ) {}
 
-    /**
-     * @param HttpRouterInterface $router
-     * @return void
-     */
     public function build(HttpRouterInterface $router): void
     {
         foreach ($this->getConfiguration($this->name) as $params) {
@@ -50,10 +41,6 @@ final class Resource
         }
     }
 
-    /**
-     * @param string $path
-     * @return array[]
-     */
     private function getConfiguration(string $path): array
     {
         $config = [
@@ -111,11 +98,6 @@ final class Resource
         return $config;
     }
 
-    /**
-     * @param Route $route
-     * @param array $middlewares
-     * @return void
-     */
     private function addMiddlewaresToRoute(Route $route, array $middlewares): void
     {
         foreach ($middlewares as $middleware) {

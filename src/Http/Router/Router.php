@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Atlas\Http\Router;
 
 use Atlas\Container\ContainerInterface;
-use Atlas\Http\Contract\ServerResponseInterface;
 use Atlas\Http\Exceptions\HttpBadRequestException;
 use Atlas\Http\Exceptions\HttpNotFoundException;
 use Atlas\Http\Router\Contract\HttpRouterInterface;
@@ -13,16 +12,14 @@ use Atlas\Http\Router\Contract\MiddlewareAssignable;
 use Atlas\Validator\Contract\ValidatorInterface;
 use Atlas\Validator\Exception\ValidationException;
 use InvalidArgumentException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 final class Router implements HttpRouterInterface, MiddlewareAssignable
 {
     private array $routes = [];
     private array $middlewares = [];
-
-    /**
-     * @var RouteGroup[]
-     */
     private array $groupStack = [];
 
     public function __construct(
@@ -84,8 +81,8 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
             $fullPath,
             $regex,
             $this->resolveHandler($handler),
-            $this->middlewares,
-            $this->prepareParams($route),
+            [],
+            $this->prepareParams($fullPath),
             $this->groupStack,
         );
 
@@ -111,7 +108,7 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
         return false;
     }
 
-    public function dispatch(ServerRequestInterface $request): mixed
+    public function dispatch(ServerRequestInterface $request, ResponseInterface $response): mixed
     {
         $method = strtoupper($request->getMethod());
         $path = $request->getUri()->getPath();
@@ -146,39 +143,63 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
 
         $middlewares = array_merge($middlewares, $route->middlewares);
 
+        $handlerResult = null;
+
+        $handler = function (
+            RequestInterface $request,
+            ResponseInterface $response,
+        ) use ($route, $params, &$handlerResult): void {
+            $handlerArguments = array_merge($params, [
+                'request' => $request,
+                'response' => $response,
+            ]);
+
+            if (is_string($route->handler[0]) === true) {
+                $controller = $this->container->build($route->handler[0], [
+                    'request' => $request,
+                    'response' => $response,
+                ]);
+                $handlerResult = $this->container->call(
+                    $controller,
+                    $route->handler[1],
+                    $handlerArguments,
+                );
+
+                return;
+            }
+
+            $handlerResult = $this->container->call(
+                $route->handler[0],
+                $route->handler[1],
+                $handlerArguments,
+            );
+        };
+
         $middlewareChain = array_reduce(
             array_reverse($middlewares),
             function (callable $next, string|callable $middleware): callable {
-                return function (ServerRequestInterface $request, ServerResponseInterface $response) use ($middleware, $next) {
-                    $args = ['request' => $request, 'response' => $response, 'next' => $next];
-                    $this->container->call($middleware, '__invoke', $args);
+                return function (
+                    RequestInterface $request,
+                    ResponseInterface $response,
+                ) use ($middleware, $next): void {
+                    $this->container->call($middleware, '__invoke', [
+                        'request' => $request,
+                        'response' => $response,
+                        'next' => $next,
+                    ]);
                 };
             },
-            function (
-                ServerRequestInterface $request,
-                ServerResponseInterface $response,
-            ) {
-                $this->container->registerSingleton(fn() => $request, ServerRequestInterface::class, );
-                $this->container->registerSingleton(fn() => $response, ServerResponseInterface::class);
-            },
+            $handler,
         );
 
-        $this->container->call($middlewareChain, '__invoke', ['request' => $request]);
+        $this->container->call($middlewareChain, '__invoke', [
+            'request' => $request,
+            'response' => $response,
+        ]);
 
-        return $this->container->call($route->handler[0], $route->handler[1], $params);
+        return $handlerResult;
     }
 
-    /**
-     * Формирование массива параметров вызовов обработчика маршрута
-     *
-     * @param callable|string|array $handler обработчик - коллбек функция
-     * или неймспейс класса в формате 'Неймспейс::метод'
-     * @return array
-     * Пример для callable:
-     * [Closure, '__invoke']
-     * Пример для string:
-     * ['Неймспейс', 'метод'];
-     */
     private function resolveHandler(callable|string|array $handler): array
     {
         if (is_callable($handler) === true) {
@@ -202,27 +223,6 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
         throw new InvalidArgumentException("Обработчик должен быть коллбеком или неймспейсом класса в формате 'Неймспейс::метод'");
     }
 
-    /**
-     * Получение параметров запроса из маршрута
-     *
-     * @param string $route маршрут
-     * Пример:
-     * "/path?{firstNumber}{?secondNumber=900}"
-     * @return array
-     * Пример:
-     * [
-     *     [
-     *         'name' => 'firstNumber',
-     *         'required' => true,
-     *         'default' => null,
-     *     ],
-     *     [
-     *         'name' => 'secondNumber',
-     *         'required' => false,
-     *         'default' => 900,
-     *     ],
-     * ]
-     */
     private function prepareParams(string $route): array
     {
         preg_match_all('/\{(\??):(\w+)(?:\|(\w+))?(?:=(\w+))?}/', $route, $matches, PREG_SET_ORDER);
@@ -241,20 +241,6 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
         return $params;
     }
 
-    /**
-     * Получение значений параметров запроса определенных для маршрута
-     *
-     * Пример:
-     * "/path?firstNumber=700"
-     * "/path?{firstNumber}{?secondNumber=900}"
-     *
-     * @param array $queryParams параметры из запроса
-     * @param array $params подготовленные параметры определенных для запроса
-     * @return array
-     * Пример:
-     * ['firstNumber' => 700, 'secondNumber' => 900]
-     * @throws HttpBadRequestException
-     */
     private function mapParams(array $queryParams, array $params): array
     {
         $result = [];
@@ -277,13 +263,6 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
         return $result;
     }
 
-    /**
-     * @param mixed $value
-     * @param string $type
-     * @param string $name
-     * @return mixed
-     * @throws HttpBadRequestException
-     */
     private function validateParams(mixed $value, string $type, string $name): mixed
     {
         try {
@@ -297,15 +276,9 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
         }
     }
 
-    /**
-     * Построение полного пути на основе групп
-     *
-     * @param string $route основной путь
-     * @return string полный путь
-     */
     private function buildFullPath(string $route): string
     {
-        $pathOnly = explode('?', $route, 2)[0];
+        $pathOnly = $this->stripQueryString($route);
 
         if ($this->groupStack === []) {
             return $pathOnly;
@@ -320,33 +293,45 @@ final class Router implements HttpRouterInterface, MiddlewareAssignable
         return $fullPath . $pathOnly;
     }
 
-    /**
-     * Построение регулярки для пути с path параметрами на основе шаблона
-     *
-     * @param string $routeTemplate шаблон, пример: '/path/delete/{name}?{id}'
-     * @return string регулярка, пример '#^/path/delete/(?P<name>[^/]+)$#'
-     */
     private function buildRegexPath(string $routeTemplate): string
     {
-        $regex = preg_replace_callback(
-            '/\{(\??):(\w+)(?:\|(\w+))?(?:=(\w+))?}/',
-            function (array $match): string {
-                $name = $match[2];
+        $routeTemplate = $this->stripQueryString($routeTemplate);
+        $pattern = '/\{(\??):(\w+)(?:\|(\w+))?(?:=(\w+))?}/';
+        $matches = [];
+        preg_match_all($pattern, $routeTemplate, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 
-                return "(?P<{$name}>[^/]+)";
-            },
-            explode('?', $routeTemplate, 2)[0],
-        );
+        $regex = '';
+        $offset = 0;
+
+        foreach ($matches as $match) {
+            $placeholder = $match[0][0];
+            $placeholderOffset = $match[0][1];
+            $literal = substr($routeTemplate, $offset, $placeholderOffset - $offset);
+            $offset = $placeholderOffset + strlen($placeholder);
+            $isOptional = $match[1][0] === '?';
+            $name = $match[2][0];
+
+            if ($isOptional === true && str_ends_with($literal, '/') === true) {
+                $regex .= preg_quote(substr($literal, 0, -1), '#');
+                $regex .= '(?:/(?P<' . $name . '>[^/]+))?';
+                continue;
+            }
+
+            $regex .= preg_quote($literal, '#');
+            $parameter = '(?P<' . $name . '>[^/]+)';
+            $regex .= $isOptional === true ? '(?:' . $parameter . ')?' : $parameter;
+        }
+
+        $regex .= preg_quote(substr($routeTemplate, $offset), '#');
 
         return '#^' . $regex . '$#';
     }
 
-    /**
-     * @param string $name
-     * @param string $controller
-     * @param array $config
-     * @return void
-     */
+    private function stripQueryString(string $route): string
+    {
+        return preg_replace('/(?<!\{)\?.*$/s', '', $route) ?? $route;
+    }
+
     public function addResource(string $name, string $controller, array $config = []): void
     {
         (new Resource($name, $controller, $config))->build($this);

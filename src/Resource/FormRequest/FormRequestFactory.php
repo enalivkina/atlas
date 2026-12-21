@@ -17,7 +17,7 @@ final readonly class FormRequestFactory implements FormRequestFactoryInterface
         private ContainerInterface $container,
     ) {}
 
-    public function create(string $formClassName, array $rules = []): FormRequestInterface
+    public function create(string $formClassName): FormRequestInterface
     {
         if (is_subclass_of($formClassName, FormRequestInterface::class) === false) {
             throw new InvalidArgumentException(
@@ -27,23 +27,13 @@ final readonly class FormRequestFactory implements FormRequestFactoryInterface
 
         $form = $this->container->get($formClassName);
 
-        foreach ($rules as $rule) {
-            if (count($rule) !== 2) {
-                throw new InvalidArgumentException('Правила должны быть заданы в формате [[аттрибуты], правило]');
-            }
-
-            $form->addRule($rule[0], $rule[1]);
+        if ($form instanceof AbstractFormRequest === false) {
+            throw new InvalidArgumentException(
+                $formClassName . ' должен наследовать ' . AbstractFormRequest::class,
+            );
         }
 
-        $data = $this->request->getParsedBody() ?? [];
-
-        foreach ($form->getFields() as $fieldName) {
-            if (isset($data[$fieldName]) === false) {
-                continue;
-            }
-
-            $form->setValue($fieldName, $data[$fieldName]);
-        }
+        $form->hydrateFromRequest($this->request);
 
         return $form;
     }

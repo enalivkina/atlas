@@ -71,7 +71,7 @@ final class DbQueryBuilderTest extends TestCase
     {
         $this->builder->select('*')->from(['u' => 'users']);
         $statement = $this->builder->getStatement();
-        $this->assertEquals('SELECT ``users``.* FROM `users` AS `u`', $statement->sql);
+        $this->assertEquals('SELECT `u`.* FROM `users` AS `u`', $statement->sql);
     }
 
     public function testFromWithInvalidArrayThrowsException(): void
@@ -298,11 +298,25 @@ final class DbQueryBuilderTest extends TestCase
         $this->assertEquals('SELECT `users`.* FROM `users` LIMIT 10 OFFSET 20', $statement->sql);
     }
 
-    public function testOffsetWithoutLimit(): void
+    public function testOffsetWithoutLimitThrowsException(): void
     {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Офсет нельзя задать без лимита');
+
         $this->builder->select('*')->from('users')->offset(20);
-        $statement = $this->builder->getStatement();
-        $this->assertEquals('SELECT `users`.* FROM `users` OFFSET 20', $statement->sql);
+        $this->builder->getStatement();
+    }
+
+    public function testLimitWithNegativeValueThrowsException(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->builder->limit(-1);
+    }
+
+    public function testOffsetWithNegativeValueThrowsException(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->builder->offset(-1);
     }
 
     public function testGetStatementWithoutFromThrowsException(): void
@@ -371,11 +385,69 @@ final class DbQueryBuilderTest extends TestCase
         $this->assertEquals("SELECT `users`.* FROM `users` WHERE `users`.`status` IN ('active', 'pending')", $rawSql);
     }
 
-    public function testWhereInLegacyMethod(): void
+    public function testGetRawSqlDoesNotReplacePrefixOfAnotherPlaceholder(): void
     {
-        $this->builder->from('users')->whereIn('status', ['active', 'pending', 'approved']);
+        $values = ['v0', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10'];
+        $this->builder
+            ->select('*')
+            ->from('users')
+            ->where(['name' => [Operator::IN->value => $values]]);
+
+        $rawSql = $this->builder->getRawSql();
+
+        $this->assertStringContainsString(
+            "IN ('v0', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10')",
+            $rawSql,
+        );
+    }
+
+    public function testGetRawSqlEscapesBackslashesAndQuotes(): void
+    {
+        $this->builder
+            ->select('*')
+            ->from('users')
+            ->where(['name' => "O'Reilly\\path"]);
+
+        $rawSql = $this->builder->getRawSql();
+
+        $this->assertStringContainsString("= 'O''Reilly\\\\path'", $rawSql);
+    }
+
+    public function testWhereAppendsConditions(): void
+    {
+        $this->builder
+            ->select('*')
+            ->from('users')
+            ->where(['status' => 'active'])
+            ->where(['age' => [Operator::GTE->value => 18]]);
+
         $statement = $this->builder->getStatement();
-        $this->assertEquals('FROM `users`  WHERE status IN ( active, pending, approved )', $statement->sql);
+
+        $this->assertEquals(
+            'SELECT `users`.* FROM `users` WHERE `users`.`status` = :where_0 AND `users`.`age` >= :where_1',
+            $statement->sql,
+        );
+        $this->assertEquals(['where_0' => 'active', 'where_1' => 18], $statement->bindings);
+    }
+
+    public function testWhereInUsesBindingsAndEscapesColumn(): void
+    {
+        $value = "active' OR 1=1 -- ";
+        $this->builder
+            ->from('users')
+            ->where(['role' => 'admin'])
+            ->whereIn('status', ['active', 'pending', $value]);
+        $statement = $this->builder->getStatement();
+
+        $this->assertEquals(
+            'FROM `users` WHERE `users`.`role` = :where_0 AND `users`.`status` IN (:where_1, :where_2, :where_3)',
+            $statement->sql,
+        );
+        $this->assertEquals(
+            ['where_0' => 'admin', 'where_1' => 'active', 'where_2' => 'pending', 'where_3' => $value],
+            $statement->bindings,
+        );
+        $this->assertStringNotContainsString($value, $statement->sql);
     }
 
     public function testChaining(): void
@@ -432,7 +504,7 @@ final class DbQueryBuilderTest extends TestCase
 
         $statement = $this->builder->getStatement();
 
-        $expectedSql = 'SELECT `u`.`id` AS `u.id`, `u`.`name` AS `u.name`, `u`.`email` AS `u.email`, `o`.`total` AS `order_total AS o.total AS order_total` FROM `users` AS `u` LEFT JOIN `orders` AS `o` ON u.id = o.user_id WHERE `u`.`status` = :where_0 AND `u`.`age` >= :where_1 AND `o`.`status` IN (:where_2, :where_3) AND `u`.`deleted_at` IS NULL ORDER BY `u`.`name` ASC, `o`.`created_at` DESC LIMIT 20 OFFSET 40';
+        $expectedSql = 'SELECT `u`.`id` AS `u.id`, `u`.`name` AS `u.name`, `u`.`email` AS `u.email`, `o`.`total` AS `order_total` FROM `users` AS `u` LEFT JOIN `orders` AS `o` ON u.id = o.user_id WHERE `u`.`status` = :where_0 AND `u`.`age` >= :where_1 AND `o`.`status` IN (:where_2, :where_3) AND `u`.`deleted_at` IS NULL ORDER BY `u`.`name` ASC, `o`.`created_at` DESC LIMIT 20 OFFSET 40';
 
         $this->assertEquals($expectedSql, $statement->sql);
         $this->assertEquals(

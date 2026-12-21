@@ -8,14 +8,8 @@ use Atlas\Console\Dto\CommandInfoDTO;
 
 final class CommandDefinition
 {
-    /**
-     * Информация о команде: имя, неймспейс, описание
-     * @var CommandInfoDTO
-     */
     private CommandInfoDTO $commandInfoDTO;
-
     private array $arguments = [];
-
     private array $options = [];
 
     public function __construct(string $signature, string $description)
@@ -25,107 +19,51 @@ final class CommandDefinition
         $this->commandInfoDTO->description = $description;
     }
 
-    /**
-     * Возврат имен аргументов команды
-     *
-     * @return array
-     */
     public function getArguments(): array
     {
         return array_keys($this->arguments);
     }
 
-    /**
-     * Возврат имен опций команды
-     *
-     * @return array
-     */
     public function getOptions(): array
     {
         return array_keys($this->options);
     }
 
-    /**
-     * Возврат имени команды
-     *
-     * @return string
-     */
     public function getCommandName(): string
     {
         return $this->commandInfoDTO->name;
     }
 
-    /**
-     * Возврат неймспейса команды
-     *
-     * @return string
-     */
     public function getCommandNamespace(): string
     {
         return $this->commandInfoDTO->namespace;
     }
 
-    /**
-     * Возврат описания команды
-     *
-     * @return string
-     */
     public function getCommandDescription(): string
     {
         return $this->commandInfoDTO->description;
     }
 
-    /**
-     * Возврат параметров, определенных для аргумента
-     *
-     * @param string $name имя аругмента
-     * @return array
-     */
     public function getArgumentDefinition(string $name): array
     {
         return $this->arguments[$name] ?? [];
     }
 
-    /**
-     * Возврат параметров, определенных для опции
-     *
-     * @param string $name имя опции
-     * @return array
-     */
     public function getOptionDefinition(string $name): array
     {
         return $this->options[$name] ?? [];
     }
 
-    /**
-     * Определение аргумента, установленного обязательным
-     *
-     * @param string $name имя аргумента
-     * @return bool
-     */
     public function isRequired(string $name): bool
     {
         return isset($this->arguments[$name]) === true && $this->arguments[$name]['required'] === true;
     }
 
-    /**
-     * Возврат значения по умолчанию,
-     * установленного для аргумента
-     *
-     * @param string $name имя аргумента
-     * @return mixed
-     */
     public function getDefaultValue(string $name): mixed
     {
-        return ($this->arguments[$name] ?? null)['default'];
+        return ($this->arguments[$name] ?? [])['default'] ?? null;
     }
 
-    /**
-     * Формирование параметров, определенных для опций и аргументов
-     *
-     * @param string $signature строка описания команды
-     * @return void
-     */
     private function initDefinitions(string $signature): void
     {
         if (preg_match('/^([\w\S]+)/', $signature, $nameMatches) !== 1) {
@@ -154,12 +92,6 @@ final class CommandDefinition
         }
     }
 
-    /**
-     * Определение параметров, определенных для опций
-     *
-     * @param string $option строка зарегистрированной опции
-     * @return void
-     */
     private function initOption(string $option): void
     {
         if (preg_match('/^--([\w-]+)/', $option, $nameMatches) !== 1) {
@@ -184,12 +116,6 @@ final class CommandDefinition
         $this->options[$name] = $optionDTO;
     }
 
-    /**
-     * Определение параметров, определенных для аргументов
-     *
-     * @param string $arg строка зарегистрированного аргумента
-     * @return void
-     */
     private function initArgument(string $arg): void
     {
         if (preg_match('/^([\w-]+)/', $arg, $nameMatches) !== 1) {

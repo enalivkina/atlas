@@ -32,7 +32,7 @@ final class CommandDetachOptionPlugin implements ConsoleInputPluginInterface, Ob
     {
         $this->input->addDefaultOption($this->option['name'], $this->option['description']);
 
-        $this->dispatcher->attach(ConsoleEvent::INPUT_AFTER_PARSE->value, $this);
+        $this->dispatcher->attach(ConsoleEvent::INPUT_AFTER_PARSE->value, self::class);
     }
 
     public function observe(Message $event): void

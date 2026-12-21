@@ -11,7 +11,7 @@ use Atlas\Http\ErrorHandler\Strategy\HtmlRenderingStrategy;
 use Atlas\Http\ErrorHandler\Strategy\JsonRenderingStrategy;
 use Atlas\Http\ErrorHandler\Strategy\StrategyNotFoundException;
 use Atlas\Logger\Contract\DebugTagStorageInterface;
-use Atlas\View\ViewInterface;
+use Atlas\View\ViewRendererInterface;
 use Atlas\View\ViewNotFoundException;
 
 final class HttpErrorHandler implements ErrorHandlerInterface
@@ -22,16 +22,12 @@ final class HttpErrorHandler implements ErrorHandlerInterface
     ];
 
     public function __construct(
-        private readonly ViewInterface $view,
+        private readonly ViewRendererInterface $view,
         private readonly DebugTagStorageInterface $debugTagStorage,
         private readonly ContainerInterface $container,
         private string $mode = ContentType::HTML->value,
     ) {}
 
-    /**
-     * @throws ViewNotFoundException
-     * @throws StrategyNotFoundException
-     */
     public function handle(\Throwable $throwable): string
     {
         try {
@@ -51,7 +47,7 @@ final class HttpErrorHandler implements ErrorHandlerInterface
                 'type' => $throwable::class,
                 'statusCode' => 500,
                 'xDebugTag' => $this->debugTagStorage->getTag(),
-                'showTrace' => (int) getenv('APP_DEBUG') === 1,
+                'showTrace' => filter_var(getenv('APP_DEBUG'), FILTER_VALIDATE_BOOLEAN) === true,
             ]);
         }
     }

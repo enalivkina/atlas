@@ -4,33 +4,19 @@ declare(strict_types=1);
 
 namespace Atlas\Container;
 
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\NotFoundExceptionInterface;
-
 final class DIContainer implements ContainerInterface
 {
     private static ?self $instance = null;
     private array $singletons = [];
+    private array $singletonArguments = [];
 
     protected function __construct(private array $config = []) {}
 
-    /**
-     * Запрещает клонирование объекта, являющегося синглтоном
-     *
-     * @throws \LogicException
-     */
     public function __clone(): void
     {
         throw new \LogicException('Клонирование запрещено');
     }
 
-    /**
-     * Именованный конструктор
-     * Создает экземпляр класса DIContainer
-     *
-     * @param array $config Массив конфигурации
-     * @return DIContainer экземпляр класса DIContainer
-     */
     public static function create(array $config = []): self
     {
         if (self::$instance !== null) {
@@ -55,7 +41,7 @@ final class DIContainer implements ContainerInterface
         }
 
         if (is_callable($dependency) === true) {
-            return $this->call($dependency, '__invoke');
+            return $this->call($dependency, '__invoke', $args);
         }
 
         $reflection = new \ReflectionClass($dependency);
@@ -87,7 +73,7 @@ final class DIContainer implements ContainerInterface
 
         if (array_key_exists($id, $this->config['singletons'] ?? []) === true) {
             if (array_key_exists($id, $this->singletons) === false) {
-                $this->singletons[$id] = $this->build($id);
+                $this->singletons[$id] = $this->build($id, $this->singletonArguments[$id] ?? []);
             }
 
             return $this->singletons[$id];
@@ -106,15 +92,6 @@ final class DIContainer implements ContainerInterface
             || array_key_exists($id, $this->config['definitions'] ?? []) === true;
     }
 
-    /**
-     * Разрешение зависимостей параметров (аргументов) метода
-     *
-     * @param array $parameters параметры метода
-     * @param array $args заданные значения параметров
-     * @return array подготовленные аргументы для вызова метода
-     * @throws ContainerExceptionInterface
-     * @throws NotFoundExceptionInterface
-     */
     private function resolveParameterDependencies(array $parameters, array $args): array
     {
         $dependencies = [];
@@ -122,6 +99,15 @@ final class DIContainer implements ContainerInterface
         foreach ($parameters as $param) {
             $name = $param->getName();
             $type = $param->getType();
+
+            if ($param->isVariadic() === true) {
+                $dependencies = array_merge(
+                    $dependencies,
+                    $this->resolveVariadicDependencies($param, $args),
+                );
+
+                continue;
+            }
 
             if (array_key_exists($name, $args) === true) {
                 $dependencies[] = $this->tryCastingType($type, $args[$name]);
@@ -135,18 +121,42 @@ final class DIContainer implements ContainerInterface
                 continue;
             }
 
-            if ($type !== null && $type->isBuiltin() === false) {
+            if ($type instanceof \ReflectionNamedType && $type->isBuiltin() === false) {
                 $dependencies[] = $this->get($type->getName());
+
+                continue;
             }
+
+            throw new DependencyNotFoundException($name);
         }
 
         return $dependencies;
     }
 
-    private function tryCastingType(\ReflectionNamedType|null $type, mixed $value): mixed
+    private function resolveVariadicDependencies(
+        \ReflectionParameter $parameter,
+        array $args,
+    ): array {
+        $name = $parameter->getName();
+
+        if (array_key_exists($name, $args) === false) {
+            return [];
+        }
+
+        $values = is_array($args[$name]) === true ? $args[$name] : [$args[$name]];
+        $dependencies = [];
+
+        foreach ($values as $value) {
+            $dependencies[] = $this->tryCastingType($parameter->getType(), $value);
+        }
+
+        return $dependencies;
+    }
+
+    private function tryCastingType(\ReflectionType|null $type, mixed $value): mixed
     {
         if (
-            $type === null
+            $type instanceof \ReflectionNamedType === false
             || $type->isBuiltin() === false
             || $type->getName() === gettype($value)
             || $type->getName() === 'callable'
@@ -159,12 +169,10 @@ final class DIContainer implements ContainerInterface
         return $value;
     }
 
-    /**
-     * @inheritDoc
-     */
-    public function registerSingleton(string|callable $identifier, string $dependencyName, array $args = []): void
+    public function registerSingleton(string $id, string|callable $dependency, array $args = []): void
     {
-        $this->config['singletons'][$dependencyName] = $identifier;
-        unset($this->singletons[$dependencyName]);
+        $this->config['singletons'][$id] = $dependency;
+        $this->singletonArguments[$id] = $args;
+        unset($this->singletons[$id]);
     }
 }

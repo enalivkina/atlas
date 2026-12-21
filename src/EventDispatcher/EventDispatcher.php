@@ -4,53 +4,89 @@ declare(strict_types=1);
 
 namespace Atlas\EventDispatcher;
 
+use Atlas\Container\ContainerInterface;
 use Atlas\EventDispatcher\Contract\EventDispatcherInterface;
 use Atlas\EventDispatcher\Contract\ObserverInterface;
+use InvalidArgumentException;
 
 final class EventDispatcher implements EventDispatcherInterface
 {
-    /**
-     * @var array Хранит подписки на события в формате [eventName => [observers]]
-     */
     private array $observers = [];
 
-    /**
-     * @inheritDoc
-     */
+    public function __construct(private readonly ContainerInterface $container) {}
 
-    public function attach(string $event, ObserverInterface $observer): void
+    public function configure(array $config): void
     {
-        $this->observers[$event][] = $observer;
-    }
+        foreach ($config as $eventName => $observers) {
+            if (is_string($observers) === true) {
+                $this->configureEvent((string) $eventName, [$observers]);
 
-    public function trigger(string $event, Message|null $message = null): void
-    {
-        foreach ($this->observers[$event] ?? [] as $observer) {
-            if (method_exists($observer, 'observe') === true) {
-                $observer->observe($event);
+                continue;
             }
 
-            if (method_exists($observer, 'handle') === true) {
-                $observer->handle($event);
+            if (is_array($observers) === false) {
+                throw new InvalidArgumentException("Наблюдатели события '{$eventName}' должны быть массивом");
             }
+
+            $this->configureEvent((string) $eventName, $observers);
         }
     }
 
-    /**
-     * @inheritDoc
-     */
-    public function detach(string $event): void
+    private function configureEvent(string $eventName, array $observers): void
     {
-        if (isset($this->observers[$event]) === false) {
+        foreach ($observers as $observer) {
+            if (is_string($observer) === false) {
+                throw new InvalidArgumentException("Наблюдатель события '{$eventName}' должен быть классом");
+            }
+
+            $this->attach($eventName, $observer);
+        }
+    }
+
+    public function attach(string $eventName, string $observer): void
+    {
+        if (is_subclass_of($observer, ObserverInterface::class) === false) {
+            throw new InvalidArgumentException("Наблюдатель '{$observer}' должен реализовывать ObserverInterface");
+        }
+
+        if (in_array($observer, $this->observers[$eventName] ?? [], true) === true) {
             return;
         }
 
-        $key = array_search($event, $this->observers[$event], true);
+        $this->observers[$eventName][] = $observer;
+    }
+
+    public function detach(string $eventName, string $observer): void
+    {
+        if (isset($this->observers[$eventName]) === false) {
+            return;
+        }
+
+        $key = array_search($observer, $this->observers[$eventName], true);
 
         if ($key === false) {
             return;
         }
 
-        unset($this->observers[$event][$key]);
+        unset($this->observers[$eventName][$key]);
+
+        if ($this->observers[$eventName] === []) {
+            unset($this->observers[$eventName]);
+        }
+    }
+
+    public function trigger(string $eventName, Message $message): void
+    {
+        foreach ($this->observers[$eventName] ?? [] as $observerClass) {
+            $observer = $this->container->get($observerClass);
+
+            if ($observer instanceof ObserverInterface === false) {
+                throw new InvalidArgumentException(
+                    "Наблюдатель '{$observerClass}' должен реализовывать ObserverInterface",
+                );
+            }
+
+            $observer->observe($message);
+        }
     }
 }

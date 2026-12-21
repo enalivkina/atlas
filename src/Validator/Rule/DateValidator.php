@@ -6,7 +6,6 @@ namespace Atlas\Validator\Rule;
 
 use Atlas\Validator\Contract\RuleValidatorInterface;
 use Atlas\Validator\Exception\ValidationException;
-use DateMalformedStringException;
 
 final class DateValidator implements RuleValidatorInterface
 {
@@ -29,7 +28,7 @@ final class DateValidator implements RuleValidatorInterface
 
         try {
             new \DateTimeImmutable($value);
-        } catch (DateMalformedStringException) {
+        } catch (\Exception) {
             throw new ValidationException($options['errorMessage'] ?? 'Значение должно быть датой');
         }
     }

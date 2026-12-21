@@ -7,3 +7,12 @@
 .env
 .php-cs-fixer.cache
 composer.lock
+
+# agents
+/.agents/
+/AGENTS.md
+
+/.claude/
+/CLAUDE.md
+
+/.dsh/

@@ -177,7 +177,42 @@ final class RouterTest extends TestCase
         );
     }
 
-    public function testAddsGlobalMiddleware(): void
+    public function testOptionalParameterMatchesWithAndWithoutValue(): void
+    {
+        $this->router->get(
+            '/users/{?:page|int=1}',
+            TestController::class . '::index',
+        );
+
+        self::assertTrue($this->router->has('GET', '/users'));
+        self::assertTrue($this->router->has('GET', '/users/2'));
+        self::assertFalse($this->router->has('GET', '/users/2/extra'));
+    }
+
+    public function testOptionalParameterMatchesInTheMiddleOfRoute(): void
+    {
+        $this->router->get(
+            '/users/{?:id}/posts',
+            TestController::class . '::show',
+        );
+
+        self::assertTrue($this->router->has('GET', '/users/posts'));
+        self::assertTrue($this->router->has('GET', '/users/5/posts'));
+    }
+
+    public function testEscapesRegexSpecialCharactersInStaticRouteParts(): void
+    {
+        $route = $this->router->get(
+            '/files/{:id}.json',
+            TestController::class . '::show',
+        );
+
+        self::assertSame(1, preg_match($route->regex, '/files/10.json'));
+        self::assertSame(0, preg_match($route->regex, '/files/10Xjson'));
+        self::assertFalse($this->router->has('GET', '/files/10Xjson'));
+    }
+
+    public function testDoesNotCopyGlobalMiddlewareIntoRoute(): void
     {
         $this->router->addMiddleware(AuthMiddleware::class);
 
@@ -186,10 +221,7 @@ final class RouterTest extends TestCase
             TestController::class . '::index',
         );
 
-        self::assertSame(
-            [AuthMiddleware::class],
-            $route->middlewares,
-        );
+        self::assertSame([], $route->middlewares);
     }
 
     public function testCreatesGroupPrefix(): void

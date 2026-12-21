@@ -53,3 +53,6 @@ test-unit:
 
 test-functional:
 	docker compose run --rm php vendor/bin/codecept run Functional
+
+analyse:
+	docker compose run --rm php composer analyse

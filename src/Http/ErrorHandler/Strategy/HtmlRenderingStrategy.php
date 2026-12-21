@@ -4,14 +4,14 @@ namespace Atlas\Http\ErrorHandler\Strategy;
 
 use Atlas\Http\Exceptions\HttpException;
 use Atlas\Logger\Contract\DebugTagStorageInterface;
-use Atlas\View\ViewInterface;
+use Atlas\View\ViewRendererInterface;
 use Throwable;
 
 final readonly class HtmlRenderingStrategy implements RenderingStrategyInterface
 {
     public function __construct(
         private DebugTagStorageInterface $debugTagStorage,
-        private ViewInterface $view,
+        private ViewRendererInterface $view,
     ) {}
 
     public function execute(Throwable $throwable): string
@@ -29,7 +29,7 @@ final readonly class HtmlRenderingStrategy implements RenderingStrategyInterface
             'type' => $type,
             'statusCode' => $statusCode,
             'xDebugTag' => $this->debugTagStorage->getTag(),
-            'showTrace' => (int) getenv('DEBUG') === 1,
+            'showTrace' => filter_var(getenv('APP_DEBUG'), FILTER_VALIDATE_BOOLEAN) === true,
         ]);
     }
 }

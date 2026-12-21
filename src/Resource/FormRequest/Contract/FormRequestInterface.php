@@ -4,26 +4,75 @@ declare(strict_types=1);
 
 namespace Atlas\Resource\FormRequest\Contract;
 
+/**
+ * Интерфейс запроса формы (Form Request).
+ *
+ * Определяет контракт для компонентов, отвечающих за сбор, валидацию и
+ * предоставление входящих данных (например, из HTTP-запроса). Инкапсулирует
+ * в себе правила валидации, управление ошибками и фильтрацию данных.
+ */
 interface FormRequestInterface
 {
+    /**
+     * Возвращает базовый массив правил валидации, определенных для данной формы.
+     *
+     * @return array Ассоциативный массив правил [атрибут => правила].
+     */
     public function rules(): array;
 
+    /**
+     * Динамически добавляет правило валидации для одного или нескольких атрибутов.
+     *
+     * @param string[] $attributes Список имен атрибутов (полей), к которым применяется правило.
+     * @param array|string $rule Строка с правилом (например, 'required|email') или массив правил.
+     * @return void
+     */
     public function addRule(array $attributes, array|string $rule): void;
 
+    /**
+     * Запускает процесс валидации текущих данных формы на основе зарегистрированных правил.
+     *
+     * При обнаружении несоответствий метод наполняет внутреннее хранилище ошибок.
+     *
+     * @return void
+     */
     public function validate(): void;
 
+    /**
+     * Вручную добавляет ошибку валидации для конкретного атрибута.
+     *
+     * Полезно для кастомных бизнес-проверок, которые выполняются вне стандартных правил.
+     *
+     * @param string $attribute Имя поля, в котором допущена ошибка.
+     * @param string $message Текст сообщения об ошибке.
+     * @return void
+     */
     public function addError(string $attribute, string $message): void;
 
+    /**
+     * Возвращает все зафиксированные ошибки валидации.
+     *
+     * @return array[] Ассоциативный массив ошибок, где ключ — имя поля, а значение — массив сообщений.
+     */
     public function getErrors(): array;
-    public function hasErrors(): bool;
 
+    /**
+     * Включает режим пропуска пустых значений при валидации.
+     *
+     * Если флаг установлен, пустые или отсутствующие поля могут игнорировать
+     * определенные проверки (например, если они не являются обязательными).
+     *
+     * @return void
+     */
     public function setSkipEmptyValues(): void;
 
+    /**
+     * Возвращает отфильтрованные и прошедшие валидацию данные формы.
+     *
+     * Обычно возвращает только те поля, которые были явно описаны в правилах валидации.
+     *
+     * @return array Ассоциативный массив валидных данных [поле => значение].
+     */
     public function getValues(): array;
 
-    public function getFields(): array;
-    public function clearErrors(): void;
-    public function clearRules(): void;
-    public function has(string $name): bool;
-    public function get(string $name, mixed $default = null): mixed;
 }

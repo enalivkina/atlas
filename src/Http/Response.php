@@ -24,7 +24,7 @@ class Response extends Message implements ServerResponseInterface
             protocolVersion: $protocolVersion,
         );
 
-        $this->reasonPhrase = $reasonPhrase === '' ? StatusCode::tryFrom($this->statusCode)?->reasonPhrase() : $reasonPhrase;
+        $this->reasonPhrase = $this->resolveReasonPhrase($this->statusCode, $reasonPhrase);
     }
 
     public function getStatusCode(): int
@@ -36,7 +36,7 @@ class Response extends Message implements ServerResponseInterface
     {
         $instance = clone $this;
         $instance->statusCode = $code;
-        $instance->reasonPhrase = $reasonPhrase === '' ? StatusCode::tryFrom($code)?->reasonPhrase() : $reasonPhrase;
+        $instance->reasonPhrase = $instance->resolveReasonPhrase($code, $reasonPhrase);
 
         return $instance;
     }
@@ -44,6 +44,15 @@ class Response extends Message implements ServerResponseInterface
     public function getReasonPhrase(): string
     {
         return $this->reasonPhrase;
+    }
+
+    private function resolveReasonPhrase(int $statusCode, string $reasonPhrase): string
+    {
+        if ($reasonPhrase !== '') {
+            return $reasonPhrase;
+        }
+
+        return StatusCode::tryFrom($statusCode)?->reasonPhrase() ?? '';
     }
 
     public function send(): void

@@ -1,5 +1,7 @@
 {
   "name": "framework-education/atlas",
+  "description": "Учебный backend-фреймворк для веб- и консольных PHP-приложений",
+  "license": "MIT",
   "autoload": {
     "psr-4": {
       "Atlas\\": "src/"
@@ -19,21 +21,30 @@
   "require-dev": {
     "symfony/var-dumper": "^7.2",
     "codeception/codeception": "^5.3",
-    "codeception/module-phpbrowser": "*",
+    "codeception/module-phpbrowser": "^4.1",
     "codeception/module-asserts": "^3.2",
-    "friendsofphp/php-cs-fixer": "^3.95"
+    "friendsofphp/php-cs-fixer": "^3.95",
+    "phpstan/phpstan": "^2.1"
   },
   "require": {
+    "php": "^8.5",
     "psr/http-message": "^2.0",
     "psr/container": "^2.0",
     "ext-posix": "*",
     "ext-mbstring": "*",
-    "firebase/php-jwt": "*",
     "ext-pdo": "*",
-    "ext-pcntl": "*"
+    "ext-pcntl": "*",
+    "ext-redis": "*"
+  },
+  "config": {
+    "platform": {
+      "php": "8.5.0"
+    },
+    "sort-packages": true
   },
   "scripts": {
-    "test": "phpunit"
+    "test": "codecept run",
+    "analyse": "phpstan analyse --no-progress"
   },
   "archive": {
     "exclude": [

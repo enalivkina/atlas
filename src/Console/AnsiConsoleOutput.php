@@ -6,9 +6,6 @@ use Atlas\Console\Contract\ConsoleKernelInterface;
 use Atlas\Console\Contract\ConsoleOutputInterface;
 use Atlas\Container\ContainerInterface;
 
-/**
- * Обработка вывода в терминал консоли
- */
 final class AnsiConsoleOutput implements ConsoleOutputInterface
 {
     public function __construct(
@@ -17,13 +14,6 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         private $stdErr = STDERR,
     ) {}
 
-    /**
-     * Создать строку вывода в формате ANSI
-     *
-     * @param  string $message сообщение вывода
-     * @param  array $format формат вывода (цвет, стиль)
-     * @return string
-     */
     private function createAnsiLine(string $message, array $format = []): string
     {
         $code = implode(';', $format);
@@ -31,12 +21,6 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         return "\033[0m" . ($code !== '' ? "\033[" . $code . 'm' : '') . $message . "\033[0m";
     }
 
-    /**
-     * Запись строку вывода в поток вывода
-     *
-     * @param string $message сообщение вывода
-     * @return void
-     */
     public function stdout(string $message): void
     {
         $args = func_get_args();
@@ -47,12 +31,6 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         fwrite($this->stdOut, $line);
     }
 
-    /**
-     * Запись строку вывода в поток вывода ошибок
-     *
-     * @param string $message сообщение вывода
-     * @return void
-     */
     public function stdErr(string $message): void
     {
         $args = func_get_args();
@@ -63,45 +41,21 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         fwrite($this->stdErr, $line);
     }
 
-    /**
-     * Вывод сообщения об успехе операции
-     *
-     * @param string $message сообщение вывода
-     * @return void
-     */
     public function success(string $message): void
     {
         $this->stdout($message);
     }
 
-    /**
-     * Вывод информационного сообщения об операци
-     *
-     * @param string $message сообщение вывода
-     * @return void
-     */
     public function info(string $message): void
     {
         $this->stdout($message);
     }
 
-    /**
-     * Вывод предупреждающего сообщения об операци
-     *
-     * @param string $message сообщение вывода
-     * @return void
-     */
     public function warning(string $message): void
     {
         $this->stdout($message);
     }
 
-    /**
-     * Создание массива строк одинакового контента
-     *
-     * @param  int $count количество повторений строки
-     * @return void
-     */
     public function writeLn(int $count = 1): void
     {
         for ($i = 0; $i < $count; $i++) {
@@ -109,12 +63,6 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         }
     }
 
-    /**
-     * Переопределение ресурса вывода
-     *
-     * @param  resource $resource ресурс вывода
-     * @return void
-     */
     public function setStdOut($resource): void
     {
         if (is_resource($this->stdOut) === true) {
@@ -124,13 +72,7 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         $this->stdOut = fopen($resource, 'ab');
     }
 
-    /**
-     * Переопределение ресурса вывода ошибок
-     *
-     * @param string $resource $resource ресурс вывода
-     * @return void
-     */
-    public function setStdErr(string $resource): void
+    public function setStdErr($resource): void
     {
         if (is_resource($this->stdErr) === true) {
             fclose($this->stdErr);
@@ -139,12 +81,6 @@ final class AnsiConsoleOutput implements ConsoleOutputInterface
         $this->stdErr = fopen($resource, 'ab');
     }
 
-    /**
-     * Перевод выполнения команды в фон
-     *
-     * @param  resource $resource ресурс вывода
-     * @return void
-     */
     public function detach($resource = '/dev/null'): void
     {
         $pid = pcntl_fork();

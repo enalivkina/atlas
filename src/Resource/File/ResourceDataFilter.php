@@ -20,7 +20,6 @@ final class ResourceDataFilter implements ResourceDataFilterInterface
         private readonly QueryBuilderInterface $queryBuilder,
     ) {}
 
-
     public function setResourceName(string $name): static
     {
         $this->resourceName = $name;
@@ -91,7 +90,13 @@ final class ResourceDataFilter implements ResourceDataFilterInterface
 
     private function buildQuery(array $condition): QueryBuilderInterface
     {
-        $this->queryBuilder->select(empty($condition['fields']) === true ? $this->accessibleFields : $condition['fields']);
+        $fields = empty($condition['fields']) === true ? $this->accessibleFields : $condition['fields'];
+
+        if (empty($fields) === true) {
+            throw new \InvalidArgumentException('Не задан список доступных полей');
+        }
+
+        $this->queryBuilder->select($fields);
         $this->queryBuilder->from($this->resourceName);
         $this->queryBuilder->where($condition['filter'] ?? []);
         $this->queryBuilder->orderBy($condition['order'] ?? []);
@@ -103,6 +108,10 @@ final class ResourceDataFilter implements ResourceDataFilterInterface
 
     public function setRelationships(array $relationships): static
     {
-        throw new BadMethodCallException('Связи не реализуются для файлов');
+        if ($relationships !== []) {
+            throw new BadMethodCallException('Связи не реализуются для файлов');
+        }
+
+        return $this;
     }
 }

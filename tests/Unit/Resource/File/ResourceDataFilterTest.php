@@ -336,10 +336,8 @@ final class ResourceDataFilterTest extends TestCase
         $this->filter->setAccessibleFields([]);
         $condition = ['fields' => []];
 
-        $this->connection
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn([]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Не задан список доступных полей');
 
         $this->filter->filterAll($condition);
     }

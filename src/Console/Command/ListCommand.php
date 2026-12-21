@@ -40,10 +40,10 @@ final class ListCommand implements ConsoleCommandInterface
 
         foreach ($this->input->getDefaultOptions() as $defaultOption) {
             $this->output->writeLn();
-            $this->output->success('  --' . $defaultOption->name);
+            $this->output->success('  --' . $defaultOption['name']);
 
-            if (is_null($defaultOption->description) === false) {
-                $this->output->stdout(' - ' . $defaultOption->description);
+            if (is_null($defaultOption['description'] ?? null) === false) {
+                $this->output->stdout(' - ' . $defaultOption['description']);
             }
         }
 
@@ -58,7 +58,7 @@ final class ListCommand implements ConsoleCommandInterface
 
         foreach ($this->kernel->getCommands() as $commandsNamespace => $commands) {
             $this->output->writeLn();
-            $this->output->stdout("  Неймспейс $commandsNamespace:", [Color::FG_GREEN->value]);
+            $this->output->stdout("  Неймспейс $commandsNamespace:", Color::FG_GREEN->value);
 
             foreach ($commands as $commandName => $command) {
                 $this->output->writeLn();

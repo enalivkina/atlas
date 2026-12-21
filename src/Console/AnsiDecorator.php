@@ -6,13 +6,6 @@ namespace Atlas\Console;
 
 final class AnsiDecorator
 {
-    /**
-     * Отформатировать строку в формате ANSI
-     *
-     * @param  string $message исходное сообщение
-     * @param  array $format формат (цвет, стиль)
-     * @return string
-     */
     public function decorate(string $message, array $format = []): string
     {
         $code = implode(';', $format);

@@ -279,8 +279,10 @@ final class ResourceDataFilterTest extends TestCase
         $this->connection->method('select')->willReturn($expectedResult);
 
         $result = $this->filter->filterAll($condition);
+        $statement = $this->queryBuilder->getStatement();
 
         $this->assertEquals($expectedResult, $result);
+        $this->assertStringContainsString('ORDER BY `name` ASC, `age` DESC', $statement->sql);
     }
 
     public function testFilterAllWithNumericStringLimitAndOffset(): void
@@ -345,9 +347,18 @@ final class ResourceDataFilterTest extends TestCase
         $this->filter->setAccessibleFields([]);
         $condition = ['fields' => []];
 
-        $this->connection->method('select')->willReturn([]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Не задан список доступных полей');
 
         $this->filter->filterAll($condition);
+    }
+
+    public function testFilterAllWithNonArrayOrderThrowsException(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Сортировка должна быть массивом');
+
+        $this->filter->filterAll(['order' => 'name']);
     }
 
     public function testFilterAllWithEmptyAccessibleFilters(): void

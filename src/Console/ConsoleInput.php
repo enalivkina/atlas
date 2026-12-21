@@ -15,26 +15,10 @@ use Atlas\EventDispatcher\Message;
 
 final class ConsoleInput implements ConsoleInputInterface
 {
-    /**
-     * @var array аргументы введенные в консоль
-     */
     private array $tokens;
-
-    /**
-     * @var array аргументы, переданные как аргументы вызова в консоль
-     */
     private array $arguments = [];
-
     private array $defaultOptions = [];
-
-    /**
-     * @var array опции переданные как аргументы вызова в консоль
-     */
     private array $options = [];
-
-    /**
-     * @var CommandDefinition объект описания консольного вызова
-     */
     private CommandDefinition $definition;
 
     public function __construct(
@@ -109,7 +93,11 @@ final class ConsoleInput implements ConsoleInputInterface
 
     public function addDefaultOption(string $name, string $description): void
     {
-        $this->defaultOptions[$name] = $description;
+        $this->defaultOptions[$name] = [
+            'name' => $name,
+            'hasValue' => false,
+            'description' => $description,
+        ];
     }
 
     public function hasOption(string $name): bool
@@ -127,12 +115,21 @@ final class ConsoleInput implements ConsoleInputInterface
         $this->options[$name] = true;
     }
 
-    /**
-     * Регистрация вызванного аргумента
-     *
-     * @param string $arg введенный аргумент
-     * @return void
-     */
+    public function getOptionValue(string $name): bool|string
+    {
+        if (array_key_exists($name, $this->options) === false) {
+            throw new \InvalidArgumentException(sprintf('Опция "--%s" не существует', $name));
+        }
+
+        $value = $this->options[$name];
+
+        if (is_string($value) === true) {
+            return $value;
+        }
+
+        return $value === true;
+    }
+
     private function parseArgument(string $arg): void
     {
         foreach ($this->definition->getArguments() as $name) {
@@ -148,40 +145,22 @@ final class ConsoleInput implements ConsoleInputInterface
         throw new \InvalidArgumentException('Слишком много аргументов. Ожидается аргументов: ' . count($this->arguments));
     }
 
-    /**
-     * Установка значения параметризированной опции
-     *
-     * @param string $name
-     * @param string $value
-     * @return void
-     */
     private function setOptionValue(string $name, string $value): void
     {
         $this->options[$name] = $value;
     }
 
-    /**
-     * Определение требует ли опция значния (является параметризированной)
-     *
-     * @param string $name
-     * @return bool
-     */
     private function isParametrizedOption(string $name): bool
     {
         $optionDto = $this->defaultOptions[$name] ?? $this->definition->getOptionDefinition($name);
 
-        if ($optionDto === null) {
+        if ($optionDto === []) {
             throw new \InvalidArgumentException(sprintf('Опция "--%s" не существует', $name));
         }
 
-        return $optionDto->hasValue === true;
+        return ($optionDto['hasValue'] ?? false) === true;
     }
 
-    /**
-     * Преобразование введенных аргументов в консоль в аргументы и опции вызова команды
-     *
-     * @return void
-     */
     private function parse(): void
     {
         $needParseValue = false;
@@ -213,11 +192,6 @@ final class ConsoleInput implements ConsoleInputInterface
         }
     }
 
-    /**
-     * Валидация аргументов, переданных для вызова команды
-     *
-     * @return void
-     */
     private function validate(): void
     {
         foreach ($this->definition->getArguments() as $arg) {
@@ -233,39 +207,26 @@ final class ConsoleInput implements ConsoleInputInterface
         }
     }
 
-    /**
-     * Установка значений по умолчанию для аргументов вызова команды,
-     * имеющих значения по умолчанию
-     *
-     * @return void
-     */
     private function setDefaults(): void
     {
         foreach ($this->definition->getArguments() as $arg) {
             if (isset($this->arguments[$arg]) === false && $this->definition->isRequired($arg) === false) {
-                $this->setArgumentValue($arg, $this->definition->getDefaultValue($arg));
+                $defaultValue = $this->definition->getDefaultValue($arg);
+
+                if ($defaultValue === null) {
+                    continue;
+                }
+
+                $this->setArgumentValue($arg, $defaultValue);
             }
         }
     }
 
-    /**
-     * Проверяет является ли токен опцией
-     * опции начинаются с -- или -
-     *
-     * @param string $token
-     * @return bool
-     */
     private function isOption(string $token): bool
     {
         return $token !== $this->normalizeOptionName($token);
     }
 
-    /**
-     * Убирает из начала имени опции -- или -
-     *
-     * @param string $name
-     * @return string
-     */
     private function normalizeOptionName(string $name): string
     {
         if (str_starts_with($name, '--') === true) {

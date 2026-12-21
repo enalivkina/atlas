@@ -1,0 +1,103 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Method Atlas\\Console\\Contract\\ConsoleOutputInterface\:\:stdout\(\) invoked with 2 parameters, 1 required\.$#'
+			identifier: arguments.count
+			count: 1
+			path: src/Console/Command/ListCommand.php
+
+		-
+			message: '#^Property Atlas\\Console\\ConsoleErrorHandler\:\:\$container is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Console/ConsoleErrorHandler.php
+
+		-
+			message: '#^Property Atlas\\Console\\ConsoleErrorHandler\:\:\$debugTagStorage is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Console/ConsoleErrorHandler.php
+
+		-
+			message: '#^Property Atlas\\Console\\ConsoleErrorHandler\:\:\$mode is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Console/ConsoleErrorHandler.php
+
+		-
+			message: '#^Variable \$argv on left side of \?\?\= is never defined\.$#'
+			identifier: nullCoalesce.variable
+			count: 1
+			path: src/Console/ConsoleInput.php
+
+		-
+			message: '#^Property Atlas\\Console\\Plugin\\CommandSaveFilePlugin\:\:\$output is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Console/Plugin/CommandSaveFilePlugin.php
+
+		-
+			message: '#^Property Atlas\\Http\\Router\\RouteGroup\:\:\$groups is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Http/Router/RouteGroup.php
+
+		-
+			message: '#^Property Atlas\\Http\\Router\\RouteGroup\:\:\$routes is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Http/Router/RouteGroup.php
+
+		-
+			message: '#^Variable \$pathParams might not be defined\.$#'
+			identifier: variable.undefined
+			count: 2
+			path: src/Http/Router/Router.php
+
+		-
+			message: '#^Variable \$route might not be defined\.$#'
+			identifier: variable.undefined
+			count: 4
+			path: src/Http/Router/Router.php
+
+		-
+			message: '#^Property Atlas\\Logger\\DebugTagGenerator\:\:\$indexName is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Logger/DebugTagGenerator.php
+
+		-
+			message: '#^Property Atlas\\Logger\\DebugTagGenerator\:\:\$mode is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Logger/DebugTagGenerator.php
+
+		-
+			message: '#^Access to an undefined property Atlas\\Resource\\Query\\StatementParameterInterface\:\:\$bindings\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Resource/Connection/DbDataBaseConnection.php
+
+		-
+			message: '#^Access to an undefined property Atlas\\Resource\\Query\\StatementParameterInterface\:\:\$sql\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Resource/Connection/DbDataBaseConnection.php
+
+		-
+			message: '#^Constructor of class Atlas\\Resource\\Connection\\FileDataBaseConnection has an unused parameter \$config\.$#'
+			identifier: constructor.unusedParameter
+			count: 1
+			path: src/Resource/Connection/FileDataBaseConnection.php
+
+		-
+			message: '#^Access to an undefined property Atlas\\Resource\\Query\\StatementParameterInterface\:\:\$bindings\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Resource/Query/MySql/DbQueryBuilder.php
+
+		-
+			message: '#^Access to an undefined property Atlas\\Resource\\Query\\StatementParameterInterface\:\:\$sql\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Resource/Query/MySql/DbQueryBuilder.php

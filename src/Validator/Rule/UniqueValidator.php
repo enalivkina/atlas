@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Atlas\Validator\Rule;
 
+use Atlas\Resource\Connection\Contract\DataBaseConnectionInterface;
+use Atlas\Resource\Query\QueryBuilderInterface;
 use Atlas\Validator\Contract\RuleValidatorInterface;
 use Atlas\Validator\Exception\ValidationException;
 
@@ -29,6 +31,10 @@ final class UniqueValidator implements RuleValidatorInterface
             ->select('*')
             ->from($options['resource'])
             ->where(array_combine($options['target'], $value));
+
+        if (empty($options['exclude']) === false) {
+            $this->queryBuilder->where($options['exclude']);
+        }
 
         if (is_null($this->connection->selectOne($this->queryBuilder)) === false) {
             $message = $options['errorMessage']
