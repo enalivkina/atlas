@@ -13,7 +13,8 @@ final class ConnectionFactory implements ConnectionFactoryInterface
     {
         return match ($config['driver']) {
             'mysql' => new DbDataBaseConnection($config),
-            'file' => new FileDataBaseConnection(...$config),
+            'file' => new FileDataBaseConnection($config),
+            default => throw new \InvalidArgumentException('Неизвестный драйвер подключения'),
         };
     }
 }

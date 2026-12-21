@@ -7,7 +7,6 @@ namespace Atlas\Validator;
 use Atlas\Container\ContainerInterface;
 use Atlas\Validator\Contract\RuleValidatorInterface;
 use Atlas\Validator\Contract\ValidatorInterface;
-use Atlas\Validator\Exception\ValidationException;
 use Atlas\Validator\Exception\ValidatorNotSupportedException;
 use Atlas\Validator\Rule\BooleanValidator;
 use Atlas\Validator\Rule\DateValidator;
@@ -44,30 +43,37 @@ final class Validator implements ValidatorInterface
         $this->validators = array_merge($this->defaultConfig, $validatorsConfig);
     }
 
-    /**
-     * @param mixed $value
-     * @param string|array $rule
-     * @return void
-     * @throws ValidationException
-     * @throws ValidatorNotSupportedException|\Atlas\Container\DependencyNotFoundException
-     */
     public function validate(mixed $value, string|array $rule): void
     {
-        $ruleName = $rule;
-        $options = [];
+        if (is_string($rule) === true) {
+            foreach (explode('|', $rule) as $ruleName) {
+                $ruleName = trim($ruleName);
 
-        if (is_array($rule) === true) {
-            $ruleName = $rule[0] ?? throw new ValidatorNotSupportedException('Правило валидации не указано');
-            $options = array_slice($rule, 1, null, true);
+                if ($ruleName === '') {
+                    continue;
+                }
 
-            if (
-                isset($options['skipOnEmpty']) === true
-                && is_null($value) === true
-            ) {
-                return;
+                $this->validateRule($value, $ruleName, []);
             }
+
+            return;
         }
 
+        $ruleName = $rule[0] ?? throw new ValidatorNotSupportedException('Правило валидации не указано');
+        $options = array_slice($rule, 1, null, true);
+
+        if (
+            isset($options['skipOnEmpty']) === true
+            && is_null($value) === true
+        ) {
+            return;
+        }
+
+        $this->validateRule($value, $ruleName, $options);
+    }
+
+    private function validateRule(mixed $value, string $ruleName, array $options): void
+    {
         if (isset($this->validators[$ruleName]) === false) {
             throw new ValidatorNotSupportedException("Валидатор для правила '{$ruleName}' не задан");
         }

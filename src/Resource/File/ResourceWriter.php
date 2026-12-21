@@ -11,7 +11,6 @@ use InvalidArgumentException;
 final class ResourceWriter implements ResourceWriterInterface
 {
     private ?string $resourceName = null;
-
     private ?array $accessibleFields = null;
 
     public function __construct(
@@ -35,6 +34,7 @@ final class ResourceWriter implements ResourceWriterInterface
     public function create(array $values): int
     {
         $this->validateSelfState();
+        $this->validateFieldsAccessible(array_keys($values));
 
         return $this->connection->insert($this->resourceName, $values);
     }

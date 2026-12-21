@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Atlas\Resource\Connection;
 
 use Atlas\Resource\Connection\Contract\DataBaseConnectionInterface;
@@ -29,34 +31,23 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
         ];
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws \JsonException
-     */
     public function select(QueryBuilderInterface $query): array
     {
         $statement = $this->getStatement($query);
         $filepath = $this->getFilepath($statement->resource);
 
-        $data = $this->readArrayFromJasonFile($filepath);
+        return $this->withLock($filepath, LOCK_SH, function () use ($filepath, $statement): array {
+            $data = $this->readArrayFromJasonFile($filepath);
 
-        return $this->applyQueryParameters($data, $statement);
+            return $this->applyQueryParameters($data, $statement);
+        });
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws \JsonException
-     */
     public function selectOne(QueryBuilderInterface $query): null|array
     {
         return $this->select($query)[0] ?? null;
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws InvalidQueryException
-     * @throws \JsonException
-     */
     public function selectColumn(QueryBuilderInterface $query): array
     {
         $statement = $this->getStatement($query);
@@ -70,10 +61,6 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
         return array_map(fn($item) => $item[$statement->selectFields[0]] ?? null, $result);
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws \JsonException
-     */
     public function selectScalar(QueryBuilderInterface $query): mixed
     {
         $result = $this->selectOne($query);
@@ -85,83 +72,82 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
         return array_values($result)[0] ?? null;
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws \JsonException
-     */
     public function update(string $resource, array $data, array $condition): int
     {
         $filepath = $this->getFilepath($resource);
 
-        $existingData = $this->readArrayFromJasonFile($filepath);
+        return $this->withLock($filepath, LOCK_EX, function () use ($filepath, $data, $condition): int {
+            $existingData = $this->readArrayFromJasonFile($filepath);
 
-        $updatedCount = 0;
+            $updatedCount = 0;
 
-        foreach ($existingData as $key => $item) {
-            if ($this->matchCondition($item, $condition) === true) {
-                $existingData[$key] = array_merge($item, $data);
-                $updatedCount++;
+            foreach ($existingData as $key => $item) {
+                if ($this->matchCondition($item, $condition) === true) {
+                    $existingData[$key] = array_merge($item, $data);
+                    $updatedCount++;
+                }
             }
-        }
 
-        $this->writeArrayToJasonFile($filepath, $existingData);
+            $this->writeArrayToJasonFile($filepath, $existingData);
 
-        return $updatedCount;
+            return $updatedCount;
+        });
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws \JsonException
-     * @throws InvalidQueryException
-     */
     public function insert(string $resource, array $data): int
     {
         $filepath = $this->getFilepath($resource);
-        $existingData = $this->readArrayFromJasonFile($filepath);
 
-        $lastId = $this->loadLastId($resource);
-        $insertingId = isset($data['id']) === true
-            ? (int) $data['id']
-            : $lastId + 1;
+        return $this->withLock($filepath, LOCK_EX, function () use ($resource, $filepath, $data): int {
+            $existingData = $this->readArrayFromJasonFile($filepath);
+            $existingIds = [];
 
-        $allExistingIds = array_column($existingData, 'id');
+            foreach ($existingData as $item) {
+                if (is_array($item) === false) {
+                    throw new InvalidQueryException("Ресурс '$resource' содержит некорректную запись");
+                }
 
-        if (in_array($insertingId, $allExistingIds, true) === true) {
-            if ($lastId + 1 !== $insertingId) {
+                if (array_key_exists('id', $item) === true) {
+                    $existingIds[] = (int) $item['id'];
+                }
+            }
+
+            $insertingId = array_key_exists('id', $data) === true
+                ? (int) $data['id']
+                : ($existingIds === [] ? 1 : max($existingIds) + 1);
+
+            if (in_array($insertingId, $existingIds, true) === true) {
                 throw new InvalidQueryException("Запись с id = $insertingId уже существует в ресурсе '$resource'");
             }
 
-            $insertingId = max($allExistingIds) + 1;
-        }
+            $data['id'] = $insertingId;
+            $existingData[] = $data;
 
-        $data['id'] = $insertingId;
-        $existingData[] = $data;
+            $this->writeArrayToJasonFile($filepath, $existingData);
 
-        $this->writeArrayToJasonFile($filepath, $existingData);
+            $this->lastInsertId = (string) $insertingId;
 
-        if ($insertingId > $lastId) {
-            $this->saveLastId($resource, $insertingId);
-        }
-
-        return $this->lastInsertId = (string) $insertingId;
+            return $insertingId;
+        });
     }
 
-    /**
-     * @throws FileNotExistsException
-     * @throws \JsonException
-     */
     public function delete(string $resource, array $condition): int
     {
         $filepath = $this->getFilepath($resource);
 
-        $existingData = $this->readArrayFromJasonFile($filepath);
+        return $this->withLock($filepath, LOCK_EX, function () use ($filepath, $condition): int {
+            $existingData = $this->readArrayFromJasonFile($filepath);
 
-        $filteredData = array_filter($existingData, fn(array $item): bool => $this->matchCondition($item, $condition) === false);
-        $deletedCount = count($existingData) - count($filteredData);
+            $filteredData = array_filter(
+                $existingData,
+                fn(array $item): bool => $this->matchCondition($item, $condition) === false,
+            );
+            $deletedCount = count($existingData) - count($filteredData);
 
-        $this->writeArrayToJasonFile($filepath, array_values($filteredData));
+            $this->writeArrayToJasonFile($filepath, array_values($filteredData));
 
-        return $deletedCount;
+            return $deletedCount;
+        });
     }
 
     public function getLastInsertId(): string
@@ -171,7 +157,13 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
 
     private function getStatement(QueryBuilderInterface $queryBuilder): StatementParameter
     {
-        return $queryBuilder->getStatement();
+        $statement = $queryBuilder->getStatement();
+
+        if ($statement instanceof StatementParameter === false) {
+            throw new InvalidQueryException('Для файлового соединения требуется файловый query builder');
+        }
+
+        return $statement;
     }
 
     private function applyQueryParameters(array $data, StatementParameter $statement): array
@@ -225,7 +217,11 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
                 throw new \InvalidArgumentException("Оператор {$op} не поддерживается");
             }
 
-            if ($this->operators[$op]((string) $itemValue, (string) $value) === false) {
+            $isMatch = is_array($value) === true
+                ? $this->operators[$op]((string) $itemValue, $value)
+                : $this->operators[$op]((string) $itemValue, (string) $value);
+
+            if ($isMatch === false) {
                 return false;
             }
         }
@@ -252,9 +248,6 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
         return $data;
     }
 
-    /**
-     * @throws FileNotExistsException
-     */
     private function getFilepath(string $filepath): string
     {
         if (file_exists($filepath) === false) {
@@ -264,55 +257,82 @@ final class FileDataBaseConnection implements DataBaseConnectionInterface
         return $filepath;
     }
 
-    /**
-     * @throws \JsonException
-     */
-    private function saveLastId(string $filepathMeta, int $id): void
-    {
-        if (file_exists($filepathMeta) === false) {
-            $dir = dirname($filepathMeta);
-
-            if (is_dir($dir) === false) {
-                mkdir($dir, 0755, true);
-            }
-
-            $this->writeArrayToJasonFile($filepathMeta, []);
-            chmod($filepathMeta, 0644);
-        }
-
-        $existingData = $this->readArrayFromJasonFile($filepathMeta);
-        $existingData[$filepathMeta] = $id;
-
-        $this->writeArrayToJasonFile($filepathMeta, $existingData);
-        chmod($filepathMeta, 0644);
-    }
-
-    /**
-     * @throws \JsonException
-     */
-    private function loadLastId(string $filepathMeta): int
-    {
-        if (file_exists($filepathMeta) === false) {
-            $this->saveLastId($resource, 0);
-        }
-
-        return $this->readArrayFromJasonFile($filepathMeta)[$resource] ?? 0;
-    }
-
     private function writeArrayToJasonFile(string $filepath, array $data): void
     {
-        if (file_put_contents($filepath, json_encode($data, JSON_THROW_ON_ERROR)) === false) {
-            $message = error_get_last()['message'] ?? 'Не удалось записать файл';
+        $json = json_encode($data, JSON_THROW_ON_ERROR);
+        $temporaryPath = tempnam(dirname($filepath), basename($filepath) . '.tmp.');
 
-            throw new \RuntimeException("Ошибка записи в файл '$filepath': $message");
+        if ($temporaryPath === false) {
+            throw new \RuntimeException("Не удалось создать временный файл для '$filepath'");
+        }
+
+        try {
+            if (file_put_contents($temporaryPath, $json) === false) {
+                $message = error_get_last()['message'] ?? 'Не удалось записать файл';
+
+                throw new \RuntimeException("Ошибка записи в файл '$filepath': $message");
+            }
+
+            $permissions = fileperms($filepath);
+
+            if ($permissions !== false) {
+                chmod($temporaryPath, $permissions & 0777);
+            }
+
+            if (rename($temporaryPath, $filepath) === false) {
+                $message = error_get_last()['message'] ?? 'Не удалось заменить файл';
+
+                throw new \RuntimeException("Ошибка записи в файл '$filepath': $message");
+            }
+        } finally {
+            if (file_exists($temporaryPath) === true) {
+                unlink($temporaryPath);
+            }
         }
     }
 
     /**
-     * @throws \JsonException
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
      */
+    private function withLock(string $filepath, int $operation, callable $callback): mixed
+    {
+        $lockPath = $filepath . '.lock';
+        $lockHandle = fopen($lockPath, 'c');
+
+        if ($lockHandle === false) {
+            throw new \RuntimeException("Не удалось открыть lock-файл '$lockPath'");
+        }
+
+        try {
+            if (flock($lockHandle, $operation) === false) {
+                throw new \RuntimeException("Не удалось захватить блокировку файла '$filepath'");
+            }
+
+            return $callback();
+        } finally {
+            flock($lockHandle, LOCK_UN);
+            fclose($lockHandle);
+        }
+    }
+
     private function readArrayFromJasonFile(string $filepath): array
     {
-        return json_decode(file_get_contents($filepath), true, flags: JSON_THROW_ON_ERROR);
+        $content = file_get_contents($filepath);
+
+        if ($content === false) {
+            throw new \RuntimeException("Ошибка чтения файла '$filepath'");
+        }
+
+        $data = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+
+        if (is_array($data) === false) {
+            throw new InvalidQueryException("Файл '$filepath' должен содержать JSON-массив");
+        }
+
+        return $data;
     }
 }

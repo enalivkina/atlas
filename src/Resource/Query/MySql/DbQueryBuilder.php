@@ -62,8 +62,9 @@ final class DbQueryBuilder implements QueryBuilderInterface
     public function from(array|string $resource): static
     {
         if (is_string($resource) === true) {
-            $this->from = 'FROM ' . $this->escapeField($resource);
-            $this->originalResourceName = $resource;
+            $escapedResource = $this->escapeField($resource);
+            $this->from = 'FROM ' . $escapedResource;
+            $this->originalResourceName = $escapedResource;
 
             return $this;
         }
@@ -73,29 +74,30 @@ final class DbQueryBuilder implements QueryBuilderInterface
         }
 
         $alias = array_key_first($resource);
-        $table = $resource[$alias];
-
-        $table = $this->escapeField($table);
+        $table = $this->escapeField($resource[$alias]);
         $alias = $this->escapeField($alias);
 
         $this->from = "FROM $table AS $alias";
-        $this->originalResourceName = $table;
+        $this->originalResourceName = $alias;
 
         return $this;
     }
 
     public function where(array $condition): static
     {
-        $this->where = null;
-        $this->bindings = [];
-
         $conditions = $this->buildFilterConditions($condition);
 
         if (empty($conditions) === true) {
             return $this;
         }
 
-        $this->where = 'WHERE ' . implode(' AND ', $conditions);
+        if ($this->where === null) {
+            $this->where = 'WHERE ' . implode(' AND ', $conditions);
+
+            return $this;
+        }
+
+        $this->where .= ' AND ' . implode(' AND ', $conditions);
 
         return $this;
     }
@@ -271,6 +273,10 @@ final class DbQueryBuilder implements QueryBuilderInterface
 
     public function limit(int $limit): static
     {
+        if ($limit < 0) {
+            throw new InvalidArgumentException('Лимит не может быть отрицательным');
+        }
+
         $this->limit = 'LIMIT ' . $limit;
 
         return $this;
@@ -278,18 +284,25 @@ final class DbQueryBuilder implements QueryBuilderInterface
 
     public function offset(int $offset): static
     {
+        if ($offset < 0) {
+            throw new InvalidArgumentException('Офсет не может быть отрицательным');
+        }
+
         $this->offset = 'OFFSET ' . $offset;
 
         return $this;
     }
 
-    /**
-     * @return StatementParameter
-     */
     public function getStatement(): StatementParameterInterface
     {
         if ($this->originalResourceName === null) {
             throw new InvalidArgumentException('Имя ресурса не задано');
+        }
+
+        if ($this->offset !== null) {
+            if ($this->limit === null) {
+                throw new InvalidArgumentException('Офсет нельзя задать без лимита');
+            }
         }
 
         $sqlParts = [
@@ -307,13 +320,28 @@ final class DbQueryBuilder implements QueryBuilderInterface
             static fn(?string $part): bool => $part !== null && $part !== '',
         );
 
-        $sql = str_replace($this->tmpResourceName, $this->originalResourceName, implode(' ', $sqlParts));
+        $sql = str_replace(
+            '`' . $this->tmpResourceName . '`',
+            $this->originalResourceName,
+            implode(' ', $sqlParts),
+        );
 
         return new StatementParameter($sql, $this->bindings);
     }
 
     private function buildFieldName(string $field): string
     {
+        if (stripos($field, ' AS ') !== false) {
+            [$original, $alias] = explode(' AS ', $field, 2);
+            $original = trim($original);
+
+            if (str_contains($original, '.') === false) {
+                $original = $this->tmpResourceName . '.' . $original;
+            }
+
+            return $original . ' AS ' . trim($alias);
+        }
+
         return str_contains($field, '.') === true
             ? $field . ' AS ' . $field
             : $this->tmpResourceName . '.' . $field;
@@ -349,36 +377,44 @@ final class DbQueryBuilder implements QueryBuilderInterface
     public function getRawSql(): string
     {
         $statement = $this->getStatement();
-
         $sql = $statement->sql;
+        $replacements = [];
 
         foreach ($statement->bindings as $param => $value) {
-            $escapedValue = null;
-
-            if (is_string($value) === true) {
-                $escapedValue = "'" . str_replace("'", "''", $value) . "'";
-            }
-
-            if (is_null($value) === true) {
-                $escapedValue = 'NULL';
-            }
-
-            if ($escapedValue === null) {
-                $escapedValue = (string) $value;
-            }
-
-            $sql = str_replace(':' . $param, $escapedValue, $sql);
+            $replacements[':' . $param] = $this->formatRawSqlValue($value);
         }
 
-        return $sql;
+        return preg_replace_callback(
+            '/:[A-Za-z_][A-Za-z0-9_]*/',
+            static fn(array $matches): string => $replacements[$matches[0]] ?? $matches[0],
+            $sql,
+        ) ?? $sql;
+    }
+
+    private function formatRawSqlValue(mixed $value): string
+    {
+        if ($value === null) {
+            return 'NULL';
+        }
+
+        if (is_bool($value) === true) {
+            return $value ? '1' : '0';
+        }
+
+        if (is_string($value) === false) {
+            return (string) $value;
+        }
+
+        $escapedValue = str_replace('\\', '\\\\', $value);
+        $escapedValue = str_replace("'", "''", $escapedValue);
+
+        return "'" . $escapedValue . "'";
     }
 
     public function whereIn(string $column, array $values): static
     {
-        $this->where = null;
-
-        $this->where = ' WHERE ' . $column . ' IN ( ' . implode(', ', $values) . ' )';
-
-        return $this;
+        return $this->where([
+            $column => [Operator::IN->value => $values],
+        ]);
     }
 }

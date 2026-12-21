@@ -18,8 +18,8 @@ use Atlas\Resource\Contract\ResourceDataFilterInterface;
 use Atlas\Resource\Contract\ResourceWriterInterface;
 use Atlas\Resource\Enum\ResourceActionType;
 use Atlas\Resource\Enum\ResourceEvent;
+use Atlas\Resource\FormRequest\AbstractFormRequest;
 use Atlas\Resource\FormRequest\Contract\FormRequestFactoryInterface;
-use Atlas\Resource\FormRequest\Contract\FormRequestInterface;
 use Atlas\Resource\FormRequest\FormRequest;
 use InvalidArgumentException;
 use Psr\Http\Message\ServerRequestInterface;
@@ -77,27 +77,10 @@ abstract class AbstractResourceController
 
     abstract protected function getResourceName(): string;
 
-    /**
-     * Возврат имен свойств ресурса, доступных к чтению
-     * Пример запроса:
-     * ?fields=id,order_id,name
-     *
-     * @return array
-     */
     abstract protected function getAccessibleFields(): array;
 
-    /**
-     * Возврат имен свойств ресурса, доступных к фильтрации
-     * Пример запроса:
-     * ?filter[order_id][$eq]=3
-     *
-     * @return array
-     */
     abstract protected function getAccessibleFilters(): array;
 
-    /**
-     * @throws HttpForbiddenException
-     */
     private function checkCallAvailability(ResourceActionType $actionType): void
     {
         if (in_array($actionType, $this->getAvailableActions(), true) === false) {
@@ -105,30 +88,6 @@ abstract class AbstractResourceController
         }
     }
 
-    /**
-     * Возврат ресурсов, по ограничениям указанным в строке запроса
-     * Пример запроса:
-     * ?fields[]=id&fields[]=order_id&fields[]=name&filter[order_id][$eq]=3
-     * Пример ответа:
-     * application/json
-     * [
-     *     {
-     *         "id": 1,
-     *         "order_id":3,
-     *         "name": "Некоторое имя 1"
-     *     },
-     *     {
-     *         "id": 2,
-     *         "order_id":3,
-     *         "name": "Некоторое имя 2"
-     *     },
-     *     ...
-     * ]
-     *
-     * @return JsonResponse
-     * @throws HttpNotFoundException
-     * @throws HttpForbiddenException
-     */
     public function actionList(): JsonResponse
     {
         $this->checkCallAvailability(ResourceActionType::INDEX);
@@ -146,21 +105,6 @@ abstract class AbstractResourceController
         return new JsonResponse($data);
     }
 
-    /**
-     * Возврат ресурса, по ограничениям указанным в строке запроса
-     * Пример запроса:
-     * ?fields[]=id&fields[]=name
-     * Пример ответа:
-     * application/json
-     * {
-     *     "id": 1,
-     *     "name": "Некоторое имя 1"
-     * },
-     *
-     * @param int $id
-     * @return JsonResponse
-     * @throws HttpForbiddenException
-     */
     public function actionView(int $id): JsonResponse
     {
         $this->checkCallAvailability(ResourceActionType::VIEW);
@@ -179,10 +123,6 @@ abstract class AbstractResourceController
         return new JsonResponse($data);
     }
 
-    /**
-     * @throws HttpForbiddenException
-     * @throws HttpBadRequestException
-     */
     public function actionCreate(): CreateResponse
     {
         $this->checkCallAvailability(ResourceActionType::CREATE);
@@ -215,21 +155,17 @@ abstract class AbstractResourceController
         return new CreateResponse((string) $createdId);
     }
 
-    /**
-     * @throws HttpForbiddenException
-     * @throws HttpBadRequestException
-     * @throws HttpNotFoundException
-     */
     public function actionUpdate(int $id): UpdateResponse
     {
         $this->checkCallAvailability(ResourceActionType::UPDATE);
 
         $form = $this->buildForm(ResourceActionType::UPDATE->value);
+        $form->setExcludedId($id);
 
         $form->validate();
 
         if (empty($form->getErrors()) === false) {
-            throw new HttpBadRequestException($form->getErrors());
+            throw new HttpBadRequestException(json_encode($form->getErrors(), JSON_UNESCAPED_UNICODE));
         }
 
         $this->eventDispatcher->trigger(ResourceEvent::BEFORE_UPDATE->value, new Message([
@@ -257,23 +193,19 @@ abstract class AbstractResourceController
         return new UpdateResponse();
     }
 
-    /**
-     * @throws HttpForbiddenException
-     * @throws HttpBadRequestException
-     * @throws HttpNotFoundException
-     */
     public function actionPatch(int $id): PatchResponse
     {
         $this->checkCallAvailability(ResourceActionType::PATCH);
 
         $form = $this->buildForm(ResourceActionType::PATCH->value);
 
+        $form->setExcludedId($id);
         $form->setSkipEmptyValues();
 
         $form->validate();
 
         if (empty($form->getErrors()) === false) {
-            throw new HttpBadRequestException($form->getErrors());
+            throw new HttpBadRequestException(json_encode($form->getErrors(), JSON_UNESCAPED_UNICODE));
         }
 
         $this->eventDispatcher->trigger(ResourceEvent::BEFORE_UPDATE->value, new Message([
@@ -301,10 +233,6 @@ abstract class AbstractResourceController
         return new PatchResponse();
     }
 
-    /**
-     * @throws HttpForbiddenException
-     * @throws HttpNotFoundException
-     */
     public function actionDelete(int $id): DeleteResponse
     {
         $this->checkCallAvailability(ResourceActionType::DELETE);
@@ -328,16 +256,38 @@ abstract class AbstractResourceController
         return new DeleteResponse();
     }
 
-    private function buildForm(string $action): FormRequestInterface
+    private function buildForm(string $action): AbstractFormRequest
     {
         $formParams = $this->getForms()[$action] ?? null;
 
         if (is_array($formParams) === true && count($formParams) === 2) {
-            return $this->formRequestFactory->create($formParams[0], $formParams[1]);
+            $form = $this->formRequestFactory->create($formParams[0]);
+
+            foreach ($formParams[1] as $rule) {
+                if (count($rule) !== 2) {
+                    throw new InvalidArgumentException('Правила должны быть заданы в формате [[аттрибуты], правило]');
+                }
+
+                $form->addRule($rule[0], $rule[1]);
+            }
+
+            if ($form instanceof AbstractFormRequest === false) {
+                throw new InvalidArgumentException('Форма должна наследовать AbstractFormRequest');
+            }
+
+            $form->hydrateFromRequest($this->request);
+
+            return $form;
         }
 
         if (is_string($formParams) === true) {
-            return $this->formRequestFactory->create($formParams);
+            $form = $this->formRequestFactory->create($formParams);
+
+            if ($form instanceof AbstractFormRequest === false) {
+                throw new InvalidArgumentException('Форма должна наследовать AbstractFormRequest');
+            }
+
+            return $form;
         }
 
         throw new InvalidArgumentException('Форма должна быть задана либо строкой имя класса либо массивом [имя класса, набор правил]');

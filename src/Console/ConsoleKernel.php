@@ -13,6 +13,7 @@ use Atlas\Console\Contract\ConsoleInputInterface;
 use Atlas\Console\Contract\ConsoleKernelInterface;
 use Atlas\Console\Contract\ConsoleOutputInterface;
 use Atlas\Console\Enum\ExitCode;
+use Atlas\Console\Exception\ConsoleHelpRequestedException;
 use Atlas\Container\ContainerInterface;
 use Atlas\Logger\Contract\LoggerInterface;
 
@@ -28,18 +29,18 @@ final class ConsoleKernel implements ConsoleKernelInterface
         private readonly LoggerInterface $logger,
         private readonly ErrorHandlerInterface $errorHandler,
         private readonly AliasManager $aliasManager,
-        private readonly ?string $appName = null,
-        private readonly ?string $version = null,
+        private readonly string $appName = '',
+        private readonly string $version = '',
     ) {
         $this->initDefaultCommands();
     }
 
-    public function getAppName(): ?string
+    public function getAppName(): string
     {
         return $this->appName;
     }
 
-    public function getVersion(): ?string
+    public function getVersion(): string
     {
         return $this->version;
     }
@@ -67,6 +68,8 @@ final class ConsoleKernel implements ConsoleKernelInterface
             $command = $this->container->get($commandName);
             $this->input->bindDefinitions($command);
             $command->execute($this->input, $this->output);
+        } catch (ConsoleHelpRequestedException) {
+            return ExitCode::SUCCESS->value;
         } catch (\Throwable $e) {
             $this->output->stdErr($this->errorHandler->handle($e));
 
@@ -83,12 +86,6 @@ final class ConsoleKernel implements ConsoleKernelInterface
         exit($status);
     }
 
-    /**
-     * Регистрация класса команды
-     *
-     * @param string $className
-     * @return void
-     */
     private function registerCommand(string $className): void
     {
         $commandDefinition = new CommandDefinition($className::getSignature(), $className::getDescription());
@@ -99,12 +96,6 @@ final class ConsoleKernel implements ConsoleKernelInterface
         $this->commandMap[$commandNamespace][$commandName] = $className;
     }
 
-    /**
-     * Регистрация неймспейса команды
-     *
-     * @param string $commandNameSpace
-     * @return void
-     */
     private function registerCommandNamespace(string $commandNameSpace): void
     {
         $commandNameSpace = $this->aliasManager->hasAlias($commandNameSpace) === true
@@ -131,11 +122,6 @@ final class ConsoleKernel implements ConsoleKernelInterface
         }
     }
 
-    /**
-     * Регистрация команд по-умолчанию
-     *
-     * @return void
-     */
     private function initDefaultCommands(): void
     {
         $defaultCommands = [

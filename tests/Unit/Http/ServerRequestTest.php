@@ -4,6 +4,7 @@ namespace Atlas\tests\Unit\Http;
 
 use Atlas\Http\ServerRequest;
 use Atlas\Http\Stream;
+use Atlas\Http\UploadedFile;
 use Atlas\Http\Uri;
 use Codeception\PHPUnit\TestCase;
 
@@ -138,11 +139,14 @@ final class ServerRequestTest extends TestCase
     {
         $request = $this->createRequest();
 
-        $files = [
-            'avatar' => [
-                'name' => 'photo.jpg',
-            ],
-        ];
+        $uploadedFile = new UploadedFile(
+            '/tmp/avatar.jpg',
+            10,
+            UPLOAD_ERR_OK,
+            'photo.jpg',
+            'image/jpeg',
+        );
+        $files = ['avatar' => $uploadedFile];
 
         $newRequest = $request->withUploadedFiles($files);
 
@@ -152,6 +156,109 @@ final class ServerRequestTest extends TestCase
             $files,
             $newRequest->getUploadedFiles(),
         );
+    }
+
+    public function testWithUploadedFilesRejectsInvalidValue(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->createRequest()->withUploadedFiles([
+            'avatar' => ['name' => 'photo.jpg'],
+        ]);
+    }
+
+    public function testWithParsedBodyRejectsScalar(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->createRequest()->withParsedBody('invalid');
+    }
+
+    public function testFromGlobalsPreservesHeadersAndProtocol(): void
+    {
+        $previousServer = $_SERVER;
+        $previousGet = $_GET;
+        $previousCookie = $_COOKIE;
+        $previousPost = $_POST;
+        $previousFiles = $_FILES;
+
+        try {
+            $_SERVER = [
+                'REQUEST_METHOD' => 'GET',
+                'REQUEST_URI' => '/search?q=test',
+                'SERVER_PROTOCOL' => 'HTTP/1.1',
+                'HTTP_ACCEPT' => 'application/json;q=0, text/html;q=0.5',
+                'HTTP_COOKIE' => 'a=1; b=2',
+                'HTTP_X_CUSTOM' => 'value; rest',
+                'CONTENT_TYPE' => 'application/json',
+                'CONTENT_LENGTH' => '42',
+            ];
+            $_GET = ['q' => 'test'];
+            $_COOKIE = ['a' => '1', 'b' => '2'];
+            $_POST = [];
+            $_FILES = [];
+
+            $request = ServerRequest::fromGlobals();
+
+            self::assertSame(
+                ['application/json;q=0, text/html;q=0.5'],
+                $request->getHeader('Accept'),
+            );
+            self::assertSame(['a=1; b=2'], $request->getHeader('Cookie'));
+            self::assertSame(['value; rest'], $request->getHeader('X-Custom'));
+            self::assertSame(['application/json'], $request->getHeader('Content-Type'));
+            self::assertSame(['42'], $request->getHeader('Content-Length'));
+            self::assertSame('1.1', $request->getProtocolVersion());
+            self::assertSame(['q' => 'test'], $request->getQueryParams());
+            self::assertSame(['a' => '1', 'b' => '2'], $request->getCookieParams());
+        } finally {
+            $_SERVER = $previousServer;
+            $_GET = $previousGet;
+            $_COOKIE = $previousCookie;
+            $_POST = $previousPost;
+            $_FILES = $previousFiles;
+        }
+    }
+
+    public function testFromGlobalsConvertsUploadedFilesToPsrObjects(): void
+    {
+        $previousServer = $_SERVER;
+        $previousGet = $_GET;
+        $previousCookie = $_COOKIE;
+        $previousPost = $_POST;
+        $previousFiles = $_FILES;
+
+        try {
+            $_SERVER = [
+                'REQUEST_METHOD' => 'POST',
+                'REQUEST_URI' => '/upload',
+                'SERVER_PROTOCOL' => 'HTTP/1.1',
+            ];
+            $_GET = [];
+            $_COOKIE = [];
+            $_POST = [];
+            $_FILES = [
+                'avatar' => [
+                    'name' => 'photo.jpg',
+                    'type' => 'image/jpeg',
+                    'tmp_name' => '/tmp/atlas-upload',
+                    'error' => UPLOAD_ERR_OK,
+                    'size' => 123,
+                ],
+            ];
+
+            $uploadedFile = ServerRequest::fromGlobals()->getUploadedFiles()['avatar'];
+
+            self::assertInstanceOf(UploadedFile::class, $uploadedFile);
+            self::assertSame('photo.jpg', $uploadedFile->getClientFilename());
+            self::assertSame('image/jpeg', $uploadedFile->getClientMediaType());
+            self::assertSame(123, $uploadedFile->getSize());
+            self::assertSame(UPLOAD_ERR_OK, $uploadedFile->getError());
+        } finally {
+            $_SERVER = $previousServer;
+            $_GET = $previousGet;
+            $_COOKIE = $previousCookie;
+            $_POST = $previousPost;
+            $_FILES = $previousFiles;
+        }
     }
 
     public function testWithAttribute(): void

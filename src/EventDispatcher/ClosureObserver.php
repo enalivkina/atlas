@@ -9,9 +9,6 @@ use Closure;
 
 final class ClosureObserver implements ObserverInterface
 {
-    /**
-     * @param Closure $listener
-     */
     public function __construct(
         private readonly Closure $listener,
     ) {}

@@ -8,9 +8,8 @@
 
 ## Окружение
 
-* PHP ^8.5
+* PHP 8.5
 * psr/http-message ^2.0
-* psr/http-factory ^1.1
 * psr/container ^2.0
 
 ### Переменные окружения
@@ -39,3 +38,11 @@ DOCKER_PHP_IMAGE_NAME=atlas-php
 2. копируем `.env.dist` из директории фреймворка в `.env` корневой директории вашего проекта
 
 3. настраиваем переменные окружения `.env`
+
+## Проверка качества
+
+* `make test` — запуск тестов Codeception
+* `make analyse` — статический анализ PHPStan
+* `make fix-cs-fixer` — форматирование кода
+
+Перед изменением компонентов сверяйтесь с [чек-листом требований skills](docs/skills-compliance-checklist.md).

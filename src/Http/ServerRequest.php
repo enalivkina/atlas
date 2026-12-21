@@ -7,6 +7,7 @@ namespace Atlas\Http;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
+use Psr\Http\Message\UploadedFileInterface;
 use Psr\Http\Message\UriInterface;
 
 final class ServerRequest extends Message implements ServerRequestInterface
@@ -18,27 +19,24 @@ final class ServerRequest extends Message implements ServerRequestInterface
     private array $uploadedFiles = [];
     private array $attributes = [];
 
-    /**
-     * Инстансиирование из суперглобальных переменных
-     * @return self
-     */
     public static function fromGlobals(): self
     {
         $parsedBody = $_POST;
         $contentType = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        $rawBody = (string) file_get_contents('php://input');
 
         if (
             in_array($method, ['PUT', 'PATCH'], true) === true
             && stripos($contentType, 'application/x-www-form-urlencoded') !== false
         ) {
-            parse_str(file_get_contents('php://input'), $parsedBody);
+            parse_str($rawBody, $parsedBody);
         }
 
         if (stripos($contentType, 'application/json') !== false) {
-            $decoded = json_decode(file_get_contents('php://input'), true);
+            $decoded = json_decode($rawBody, true);
 
-            if (is_null($decoded) === false) {
+            if (is_array($decoded) === true) {
                 $parsedBody = $decoded;
             }
         }
@@ -49,18 +47,30 @@ final class ServerRequest extends Message implements ServerRequestInterface
 
         foreach ($_SERVER as $key => $value) {
             if (str_starts_with($key, 'HTTP_') === true) {
-                $name = str_replace('_', '-', substr($key, 5));
-                $headerValues = array_map(fn($x) => trim(explode(';', $x)[0]), explode(',', $value));
-
-                $headers[$name] = $headerValues;
+                $name = self::getHeaderName(substr($key, 5));
+                $headers[$name] = (string) $value;
             }
+        }
+
+        if (isset($_SERVER['CONTENT_TYPE']) === true) {
+            $headers['Content-Type'] = (string) $_SERVER['CONTENT_TYPE'];
+        }
+
+        if (isset($_SERVER['CONTENT_LENGTH']) === true) {
+            $headers['Content-Length'] = (string) $_SERVER['CONTENT_LENGTH'];
+        }
+
+        $protocolVersion = (string) ($_SERVER['SERVER_PROTOCOL'] ?? '1.1');
+
+        if (str_starts_with($protocolVersion, 'HTTP/') === true) {
+            $protocolVersion = substr($protocolVersion, 5);
         }
 
         $request = new self(
             uri: $uri,
             body: $body,
             headers: $headers,
-            protocolVersion: $_SERVER['SERVER_PROTOCOL'] ?? '1.1',
+            protocolVersion: $protocolVersion,
             method: $method,
             serverParams: $_SERVER,
         );
@@ -69,7 +79,7 @@ final class ServerRequest extends Message implements ServerRequestInterface
             ->withQueryParams($_GET)
             ->withCookieParams($_COOKIE)
             ->withParsedBody($parsedBody)
-            ->withUploadedFiles($_FILES);
+            ->withUploadedFiles(self::normalizeUploadedFiles($_FILES));
     }
 
     public function __construct(
@@ -179,6 +189,8 @@ final class ServerRequest extends Message implements ServerRequestInterface
 
     public function withUploadedFiles(array $uploadedFiles): ServerRequestInterface
     {
+        $this->validateUploadedFiles($uploadedFiles);
+
         $instance = clone $this;
         $instance->uploadedFiles = $uploadedFiles;
 
@@ -193,7 +205,15 @@ final class ServerRequest extends Message implements ServerRequestInterface
     public function withParsedBody($data): ServerRequestInterface
     {
         $instance = clone $this;
-        $instance->parsedBody = $data;
+
+        /** @var mixed $parsedBody */
+        $parsedBody = $data;
+
+        if (is_array($parsedBody) === false && is_object($parsedBody) === false && $parsedBody !== null) {
+            throw new \InvalidArgumentException('Тело запроса должно быть массивом, объектом или null');
+        }
+
+        $instance->parsedBody = $parsedBody;
 
         return $instance;
     }
@@ -228,10 +248,6 @@ final class ServerRequest extends Message implements ServerRequestInterface
         return $instance;
     }
 
-    /**
-     * @param bool $preserveHost
-     * @return void
-     */
     private function trySetHostFromUri(bool $preserveHost = false): void
     {
         $host = $this->uri->getHost();
@@ -250,7 +266,88 @@ final class ServerRequest extends Message implements ServerRequestInterface
             $host .= ':' . $port;
         }
 
+        if (isset($this->headerNames['host']) === true) {
+            unset($this->headers[$this->headerNames['host']]);
+        }
+
         $this->headerNames['host'] = 'Host';
-        $this->headers[$this->headerNames['host']] = $host;
+        $this->headers['Host'] = [$host];
+    }
+
+    private static function getHeaderName(string $serverKey): string
+    {
+        return str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', $serverKey))));
+    }
+
+    private static function normalizeUploadedFiles(array $files): array
+    {
+        $normalized = [];
+
+        foreach ($files as $fieldName => $file) {
+            if (array_key_exists('error', $file) === false) {
+                $normalized[$fieldName] = self::normalizeUploadedFiles($file);
+                continue;
+            }
+
+            if (is_array($file['error']) === true) {
+                $normalized[$fieldName] = self::normalizeUploadedFileTree($file);
+                continue;
+            }
+
+            $normalized[$fieldName] = self::createUploadedFile($file);
+        }
+
+        return $normalized;
+    }
+
+    private static function normalizeUploadedFileTree(array $file): array
+    {
+        $normalized = [];
+
+        foreach (array_keys($file['error']) as $key) {
+            $entry = [
+                'name' => $file['name'][$key] ?? null,
+                'type' => $file['type'][$key] ?? null,
+                'tmp_name' => $file['tmp_name'][$key] ?? '',
+                'error' => $file['error'][$key] ?? UPLOAD_ERR_NO_FILE,
+                'size' => $file['size'][$key] ?? null,
+            ];
+
+            if (is_array($entry['error']) === true) {
+                $normalized[$key] = self::normalizeUploadedFileTree($entry);
+                continue;
+            }
+
+            $normalized[$key] = self::createUploadedFile($entry);
+        }
+
+        return $normalized;
+    }
+
+    private static function createUploadedFile(array $file): UploadedFile
+    {
+        $size = $file['size'] ?? null;
+
+        return new UploadedFile(
+            filePath: (string) ($file['tmp_name'] ?? ''),
+            size: $size === null ? null : (int) $size,
+            error: (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE),
+            clientFilename: isset($file['name']) === true ? (string) $file['name'] : null,
+            clientMediaType: isset($file['type']) === true ? (string) $file['type'] : null,
+        );
+    }
+
+    private function validateUploadedFiles(array $uploadedFiles): void
+    {
+        foreach ($uploadedFiles as $uploadedFile) {
+            if (is_array($uploadedFile) === true) {
+                $this->validateUploadedFiles($uploadedFile);
+                continue;
+            }
+
+            if ($uploadedFile instanceof UploadedFileInterface === false) {
+                throw new \InvalidArgumentException('Загруженный файл должен реализовывать UploadedFileInterface');
+            }
+        }
     }
 }

@@ -4,9 +4,21 @@ declare(strict_types=1);
 
 namespace Atlas\Console\Contract;
 
-use Atlas\EventDispatcher\Contract\EventDispatcherInterface;
-
+/**
+ * Определяет контракт плагина консольного ввода.
+ *
+ * Плагин используется для расширения или настройки обработки
+ * входных данных консольного приложения.
+ */
 interface ConsoleInputPluginInterface
 {
+    /**
+     * Выполняет инициализацию плагина.
+     *
+     * Используется для регистрации необходимых настроек,
+     * обработчиков или другой логики, необходимой для работы плагина.
+     *
+     * @return void
+     */
     public function init(): void;
 }

@@ -8,23 +8,17 @@ use Psr\Http\Message\StreamInterface;
 
 final class Stream implements StreamInterface
 {
-    /**
-     * @var resource|null
-     */
     private $stream;
     private bool $readable;
     private bool $writable;
     private bool $seekable;
-    private ?int $size;
 
-    /**
-     * @param resource|string $stream
-     */
     public function __construct($stream)
     {
         if (is_string($stream) === true) {
             $this->stream = fopen('php://temp', 'r+');
             fwrite($this->stream, $stream);
+            rewind($this->stream);
         }
 
         if (is_resource($stream) === true) {
@@ -35,7 +29,6 @@ final class Stream implements StreamInterface
         $this->seekable = $meta['seekable'];
         $this->readable = strpbrk($meta['mode'], 'r+') !== false;
         $this->writable = strpbrk($meta['mode'], 'waxc+') !== false;
-        $this->size = null;
     }
 
     public function __toString(): string
@@ -44,9 +37,14 @@ final class Stream implements StreamInterface
             return '';
         }
 
-        $this->rewind();
+        try {
+            $this->rewind();
+            $contents = stream_get_contents($this->stream);
 
-        return stream_get_contents($this->stream);
+            return $contents === false ? '' : $contents;
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     public function close(): void
@@ -62,7 +60,6 @@ final class Stream implements StreamInterface
     {
         $old = $this->stream;
         $this->stream = null;
-        $this->size = null;
         $this->seekable = false;
         $this->readable = false;
         $this->writable = false;
@@ -72,7 +69,13 @@ final class Stream implements StreamInterface
 
     public function getSize(): ?int
     {
-        return $this->size;
+        if (is_resource($this->stream) === false) {
+            return null;
+        }
+
+        $stats = fstat($this->stream);
+
+        return $stats === false ? null : $stats['size'];
     }
 
     public function tell(): int

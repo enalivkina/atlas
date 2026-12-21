@@ -152,4 +152,28 @@ final class ResponseTest extends TestCase
             $body->getContents(),
         );
     }
+
+    public function testUsesReasonPhraseForPreviouslyMissingStatusCode(): void
+    {
+        $response = $this->createResponse(status: 302);
+
+        self::assertSame('Found', $response->getReasonPhrase());
+        self::assertSame('Accepted', $response->withStatus(202)->getReasonPhrase());
+    }
+
+    public function testUnknownStatusCodeHasEmptyReasonPhrase(): void
+    {
+        $response = $this->createResponse(status: 599);
+
+        self::assertSame('', $response->getReasonPhrase());
+        self::assertSame('', $response->withStatus(598)->getReasonPhrase());
+    }
+
+    public function testUsesCorrectReasonPhrasesForKnownStatusCodes(): void
+    {
+        $response = $this->createResponse(status: 407);
+
+        self::assertSame('Proxy Authentication Required', $response->getReasonPhrase());
+        self::assertSame('Unsupported Media Type', $response->withStatus(415)->getReasonPhrase());
+    }
 }

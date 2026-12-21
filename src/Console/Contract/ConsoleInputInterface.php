@@ -6,92 +6,115 @@ namespace Atlas\Console\Contract;
 
 use Atlas\Console\Command\CommandDefinition;
 
+/**
+ * Определяет контракт для работы с входными данными консольной команды.
+ *
+ * Предоставляет методы для регистрации и получения аргументов и опций
+ * команды, а также для управления её определением и дополнительными
+ * настройками консольного вызова.
+ */
 interface ConsoleInputInterface
 {
     /**
-     * Возврат объекта описания вызванной команды
+     * Возвращает объект описания вызванной команды.
      *
-     * @return CommandDefinition
+     * @return CommandDefinition Объект описания команды.
      */
     public function getDefinition(): CommandDefinition;
 
     /**
-     * Регистрация плагинов
+     * Регистрирует плагины консольного приложения.
      *
-     * @param  array $plugins неймспейсы плагинов
+     * @param array $plugins Неймспейсы зарегистрированных плагинов.
+     *
      * @return void
      */
     public function addPlugins(array $plugins): void;
 
     /**
-     * Получение названия вызываемой команды
+     * Возвращает название вызываемой команды.
      *
-     * @return string|null
+     * @return string|null Название команды или null, если команда не указана.
      */
     public function getFirstArgument(): string|null;
 
     /**
-     * Регистрация объекта описания консольного вызова
+     * Регистрирует объект описания консольного вызова.
      *
-     * @param ConsoleCommandInterface $command инстанс вызываемой команды
+     * @param ConsoleCommandInterface $command Инстанс вызываемой команды.
+     *
      * @return void
      */
     public function bindDefinitions(ConsoleCommandInterface $command): void;
 
     /**
-     * Установка значения для аргумента
+     * Устанавливает значение аргумента команды.
      *
-     * @param string $name имя аргумента
-     * @param null|string $value значение аргумента
+     * @param string      $name  Имя аргумента.
+     * @param string|null $value Значение аргумента.
+     *
      * @return void
      */
     public function setArgumentValue(string $name, null|string $value): void;
 
     /**
-     * Проверка наличия зарегистрированного аргумента
+     * Проверяет наличие зарегистрированного аргумента.
      *
-     * @param string $name имя аргумента
-     * @return bool
+     * @param string $name Имя аргумента.
+     *
+     * @return bool true, если аргумент зарегистрирован, иначе false.
      */
     public function hasArgument(string $name): bool;
 
     /**
-     * Получить значение аргумента
+     * Возвращает значение аргумента команды.
      *
-     * @param string $name имя аргумента
-     * @return int|string
+     * @param string $name Имя аргумента.
+     *
+     * @return int|string Значение аргумента.
      */
     public function getArgument(string $name): int|string;
 
     /**
-     * Регистрация опции по-умолчанию
+     * Регистрирует опцию по умолчанию.
      *
-     * @param string $name
-     * @param string $description
+     * @param string $name        Имя опции.
+     * @param string $description Описание опции.
+     *
      * @return void
      */
     public function addDefaultOption(string $name, string $description): void;
 
     /**
-     * Проверка наличия установленной опции вызова
+     * Проверяет наличие установленной опции команды.
      *
-     * @param string $name имя опции
-     * @return bool
+     * @param string $name Имя опции.
+     *
+     * @return bool true, если опция установлена, иначе false.
      */
     public function hasOption(string $name): bool;
 
     /**
-     * Получить опции по умолчанию
+     * Возвращает зарегистрированные опции по умолчанию.
      *
-     * @return array
+     * @return array Массив зарегистрированных опций.
      */
     public function getDefaultOptions(): array;
 
     /**
-     * Принудительно активировать опцию вызова команды
+     * Принудительно активирует опцию команды.
      *
-     * @param string $name имя опции
+     * @param string $name Имя опции.
+     *
      * @return void
      */
     public function enableOption(string $name): void;
+
+    /**
+     * Возвращает значение опции команды.
+     *
+     * @param string $name Имя опции.
+     * @return bool|string Значение опции или признак её наличия.
+     */
+    public function getOptionValue(string $name): bool|string;
 }
